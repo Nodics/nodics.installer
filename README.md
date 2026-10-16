@@ -324,9 +324,12 @@ should be reported upstream to Nodics instead of patched locally in a customer
 workspace.
 
 The installer does not write customer `.env` files or installer identity files
-inside `nodics.ai` or `nodics.axis`. Axis local runtime values are declared in
-the named customer project topology `env` block and injected by framework
-tooling when Axis is started.
+inside `nodics.ai` or `nodics.axis`. Backend setup delegates to framework tooling
+with a transient framework-root input; it creates no backend `.env` or frontend
+root catalogue. Backend identity stays in package metadata and runtime differences
+in layered properties. Frontend applications own their environment files and
+launch lifecycle. Added sites are recorded in installer expansion evidence, not
+backend runtime configuration.
 
 The custom project journey is intentionally still blocked. The installer reports
 that path as deferred until the reference local setup is stable enough to become
@@ -782,8 +785,8 @@ operations setup contract:
   copied-environment index isolation, generated module runtime metadata,
   new-site topology ports, and dependency installation;
 - framework-first dependency installation;
-- application `.env` framework and identity linking;
-- Axis native topology `env` injection without writing customer config into
+- backend framework-root delegation without generated `.env` catalogues;
+- frontend configuration ownership without writing customer config into
   `nodics.axis`;
 - vendor-owned repository boundary verification;
 - dependency install orchestration;

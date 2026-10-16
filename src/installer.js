@@ -1217,10 +1217,8 @@ const installer = {
         const project = options.application.projectPath;
         const runsAcceptance = options.executionLevel === 'acceptance' || options.acceptance;
         const commands = [
-            { stage: 'configure', cwd: project, command: 'copy .env.example to .env when .env is absent' },
-            { stage: 'configure', cwd: project, command: 'set NODICS_FRAMEWORK_ROOT=../nodics.ai in .env' },
-            { stage: 'configure', cwd: project, command: 'set NODICS_APPLICATION_NAME=' + options.application.name + ' in .env' },
-            { stage: 'configure', cwd: project, command: 'npm run configure:framework' },
+            { stage: 'configure', cwd: project, command: 'npm run configure:framework',
+                env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } },
             { stage: 'install', cwd: path.join(options.workspace, 'nodics.ai'), command: 'npm ci or npm install' },
             { stage: 'install', cwd: project, command: 'npm ci or npm install' },
             { stage: 'install', cwd: options.application.axisPath, command: 'npm ci or npm install', when: options.apps.includes('axis') },
@@ -1235,8 +1233,7 @@ const installer = {
             { stage: 'initialize', cwd: project, command: 'npm run acceptance:guided-initialization', when: options.accelerator !== 'common' },
             { stage: 'acceptance', cwd: project, command: 'npm run acceptance:local', when: runsAcceptance,
                 env: {
-                    AXIS_PROJECT: options.application.projectName,
-                    NODICS_AXIS_ROOT: options.application.axisPath
+                    NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile
                 } },
             { stage: 'acceptance', cwd: project, command: 'npm run test:multi-domain', when: options.accelerator === 'combined' }
         ];
@@ -1246,10 +1243,8 @@ const installer = {
     dockerCommands: function (options) {
         const project = options.application.projectPath;
         const commands = [
-            { stage: 'configure', cwd: project, command: 'copy .env.example to .env when .env is absent' },
-            { stage: 'configure', cwd: project, command: 'set NODICS_FRAMEWORK_ROOT=../nodics.ai in .env' },
-            { stage: 'configure', cwd: project, command: 'set NODICS_APPLICATION_NAME=' + options.application.name + ' in .env' },
-            { stage: 'configure', cwd: project, command: 'npm run configure:framework' },
+            { stage: 'configure', cwd: project, command: 'npm run configure:framework',
+                env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } },
             { stage: 'install', cwd: path.join(options.workspace, 'nodics.ai'), command: 'npm ci or npm install' },
             { stage: 'install', cwd: project, command: 'npm ci or npm install' },
             { stage: 'install', cwd: options.application.axisPath, command: 'npm ci or npm install', when: options.apps.includes('axis') },
@@ -2713,32 +2708,6 @@ const installer = {
         return changed.filter(Boolean);
     },
 
-    axisRuntimeEnvironment: function (options) {
-        return {
-            AXIS_BACKOFFICE_BASE_URL: 'http://localhost:4300',
-            AXIS_ENTERPRISE_CODE: 'default',
-            AXIS_PROJECT_CODE: options.application.projectName,
-            AXIS_CLIENT_CONTRACT_VERSION: '0',
-            AXIS_REQUEST_TIMEOUT_MS: '10000',
-            AXIS_BROWSER_SESSION_CSRF_COOKIE_NAME: 'nodics_axis_csrf',
-            AXIS_ASSISTANT_MAXIMUM_EVENT_BYTES: '65536',
-            AXIS_ASSISTANT_RECONNECT_WINDOW_MS: '120000',
-            AXIS_ASSISTANT_IDLE_TIMEOUT_MS: '45000',
-            AXIS_DEV_HOST: '0.0.0.0',
-            AXIS_DEV_PORT: '3100',
-            AXIS_STRICT_PORT: 'true',
-            AXIS_BUILD_SOURCEMAP: 'true'
-        };
-    },
-
-    axisRuntimeCommand: function (options) {
-        return {
-            command: 'npm',
-            args: ['run', 'dev'],
-            env: this.axisRuntimeEnvironment(options)
-        };
-    },
-
     updatePackageName: function (rootPath, packageName, displayName) {
         const changed = [];
         const packagePath = path.join(rootPath, 'package.json');
@@ -2991,19 +2960,10 @@ const installer = {
     },
 
     configureApplicationProject: function (plan, options) {
-        const projectPath = options.application.projectPath;
-        const envPath = path.join(projectPath, '.env');
-        const examplePath = path.join(projectPath, '.env.example');
-        const envEntries = {
-            NODICS_FRAMEWORK_ROOT: '../nodics.ai',
-            NODICS_APPLICATION_NAME: options.application.name,
-            NODICS_APPLICATION_CODE: options.application.code,
-            NODICS_AXIS_ROOT: '../nodics.axis',
-            NODICS_COMPANY_SITE_ROOT: options.companySite ? '../' + options.application.companySiteName : '',
-            NODICS_COMMERCE_SITE_ROOT: options.commerceSite ? '../' + options.application.commerceSiteName : ''
-        };
-        this.upsertEnvFile(envPath, envEntries, examplePath);
-        return this.runProjectCommand(options, 'configure:framework', [], false);
+        // Bootstrap location is process input, not a second backend configuration catalogue.
+        return this.runProjectCommand(options, 'configure:framework', [], false, {
+            NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai')
+        });
     },
 
     packageInstallCommand: function (packagePath, options) {
@@ -3131,8 +3091,6 @@ const installer = {
         return options.mode === 'docker' ?
             this.runProjectCommand(options, 'docker-local:acceptance', [], false) :
             this.runProjectCommand(options, 'acceptance:local', [], false, {
-                AXIS_PROJECT: options.application.projectName,
-                NODICS_AXIS_ROOT: options.application.axisPath,
                 NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile
             });
     },
@@ -3792,14 +3750,11 @@ const installer = {
         return [targetPath];
     },
 
-    nextFrontendPort: function (projectJson, options) {
-        const frontends = projectJson &&
-            projectJson.topology &&
-            projectJson.topology.groups &&
-            Array.isArray(projectJson.topology.groups.frontends) ?
-            projectJson.topology.groups.frontends : [];
-        const ports = frontends
-            .map(frontend => Number(frontend.port))
+    nextFrontendPort: function (options) {
+        const evidence = this.readEvidence(this.expansionEvidencePath(options));
+        const ports = (evidence && evidence.entries || [])
+            .filter(entry => entry.action === 'add-site')
+            .map(entry => Number(entry.frontendPort))
             .filter(port => Number.isInteger(port) && port > 0);
         if (options) {
             const expectedUrls = this.expectedUrls(options);
@@ -3818,19 +3773,6 @@ const installer = {
         return ports.length ? Math.max(...ports) + 100 : 3100;
     },
 
-    appendProjectEnvRoot: function (options, sitePath) {
-        const envPath = path.join(options.application.projectPath, '.env');
-        const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
-        const key = 'NODICS_ADDITIONAL_SITE_ROOTS';
-        const relativeSite = '../' + path.basename(sitePath);
-        const match = existing.match(new RegExp('^' + key + '=(.*)$', 'm'));
-        const values = match && match[1] ? match[1].split(',').map(value => value.trim()).filter(Boolean) : [];
-        if (!values.includes(relativeSite)) {
-            values.push(relativeSite);
-        }
-        return this.upsertEnvFile(envPath, { [key]: values.join(',') }, path.join(options.application.projectPath, '.env.example'));
-    },
-
     addSite: function (plan, options) {
         this.requireSetupEvidence(plan, options);
         this.assertProjectReadyForExpansion(options);
@@ -3838,7 +3780,7 @@ const installer = {
         const targetPath = path.join(options.workspace, options.siteName);
         const changed = this.prepareExpansionSiteRepository(options);
         const title = this.toDisplayTitle(options.siteName, options.siteName);
-        const frontendPort = this.nextFrontendPort(this.readProjectDescriptor(options), options);
+        const frontendPort = this.nextFrontendPort(options);
         changed.push(...this.updatePackageName(targetPath, options.siteName, title));
         changed.push(this.writeInstallerIdentity(targetPath, {
             kind: options.siteType + '-site',
@@ -3881,7 +3823,6 @@ const installer = {
             }, path.join(targetPath, '.env.example')));
         }
         const install = this.packageInstallCommand(targetPath, options);
-        changed.push(this.appendProjectEnvRoot(options, targetPath));
         const relativeChanged = Array.from(new Set(changed)).map(filePath => path.relative(options.workspace, filePath));
         const evidencePath = this.writeExpansionEvidence(options, {
             action: 'add-site',

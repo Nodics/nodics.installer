@@ -68,6 +68,14 @@ manageable.
 
 ## Ownership
 
+- Apply the installed framework's nSetup customer configuration classification
+  contract and mandatory default ownership gate. Generated customers inherit
+  standard capability wiring and supply only actual choices/overrides. Fix the
+  source template when it carries copied framework defaults; do not silently
+  strip security pins or repair customer runtime authority during rebranding.
+  Backend authored configuration follows layered properties, not generated `.env`
+  catalogues. Frontend launch/configuration remains frontend-owned.
+
 - Own beginner bootstrap questions, setup-plan creation, repository
   download/reuse orchestration, setup evidence, and first-run summaries.
 - Do not own framework runtime behavior, module loading, schemas, APIs, data

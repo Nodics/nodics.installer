@@ -19,6 +19,33 @@ const path = require('node:path');
 const test = require('node:test');
 const installer = require('../src/installer');
 
+test('backend configuration delegates to framework tooling without writing environment or frontend catalogues', () => {
+    const calls = [];
+    const service = { ...installer,
+        upsertEnvFile: () => { throw new Error('Backend environment file must not be written'); },
+        runProjectCommand: (...args) => { calls.push(args); return { status: 'passed' }; }
+    };
+    const options = { workspace: '/tmp/customer-workspace', application: {
+        projectPath: '/tmp/customer-workspace/partner.backend', name: 'Partner', code: 'partner'
+    } };
+    service.configureApplicationProject({}, options);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][1], 'configure:framework');
+    assert.deepEqual(calls[0][4], { NODICS_FRAMEWORK_ROOT: '/tmp/customer-workspace/nodics.ai' });
+    assert.equal(installer.appendProjectEnvRoot, undefined);
+});
+
+test('site port planning uses installer expansion evidence without backend frontend topology', () => {
+    const service = { ...installer,
+        readEvidence: () => ({ entries: [{ action: 'add-site', frontendPort: 3400 },
+            { action: 'add-module', frontendPort: 9000 }] }),
+        expectedUrls: () => ({ axis: 'http://localhost:3100', commerceSite: 'http://localhost:3300' })
+    };
+    assert.equal(service.nextFrontendPort({ workspace: '/tmp/customer-workspace' }), 3500);
+    assert.equal(installer.axisRuntimeCommand, undefined);
+    assert.equal(installer.axisRuntimeEnvironment, undefined);
+});
+
 const repoRoot = path.resolve(__dirname, '..');
 
 test('repository keeps the standard non-runtime Nodics module shape', async () => {
@@ -874,8 +901,8 @@ test('acceptance execution level runs acceptance checks without extra flag', asy
     const plan = service.createSetupPlan(options);
     assert(plan.commands.some(command => command.stage === 'acceptance' &&
         command.command === 'npm run acceptance:local' &&
-        command.env.AXIS_PROJECT === 'acceptance-level.startio' &&
-        command.env.NODICS_AXIS_ROOT === options.application.axisPath));
+        command.env.NODICS_ACCEPTANCE_PROFILE === options.acceptanceProfile &&
+        command.env.NODICS_AXIS_ROOT === undefined));
     const result = await service.executeSetup(plan, options);
 
     assert.equal(result.ok, true);
@@ -1518,8 +1545,7 @@ test('add-site creates one requested customer site from template and records top
     assert.match(fs.readFileSync(path.join(sitePath, 'AGENTS.md'), 'utf8'), /customer-owned `commerce` site/);
     assert.match(fs.readFileSync(path.join(sitePath, '.env'), 'utf8'), /AGORA_SOLUTION=electronics/);
     assert(!fs.existsSync(path.join(options.application.projectPath, 'nodics.project.json')));
-    assert.match(fs.readFileSync(path.join(options.application.projectPath, '.env'), 'utf8'),
-        /NODICS_ADDITIONAL_SITE_ROOTS=..\/acme\.electronics/);
+    assert(!fs.existsSync(path.join(options.application.projectPath, '.env')));
     const evidence = installer.readEvidence(result.evidencePath);
     assert.equal(evidence.entries[0].action, 'add-site');
     assert.equal(evidence.entries[0].siteName, 'acme.electronics');
