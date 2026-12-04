@@ -26,7 +26,7 @@ const VENDOR_BOUNDARY_STAGE_VERSION = VERSION + ':vendor-boundary-v1';
 const VALID_JOURNEYS = new Set(['reference', 'project']);
 const VALID_MODES = new Set(['node', 'docker']);
 const VALID_APPS = new Set(['axis']);
-const VALID_ACCELERATORS = new Set(['common', 'apparel', 'electronics', 'telco', 'combined']);
+const VALID_ACCELERATORS = new Set(['common', 'apparel']);
 const VALID_ACTIONS = new Set([
     'plan', 'questionnaire', 'preflight', 'doctor', 'execute', 'status', 'start', 'stop', 'restart', 'logs',
     'initialize', 'acceptance', 'repair', 'clean', 'add-environment', 'add-module', 'add-site',
@@ -46,7 +46,7 @@ const VALID_ACCEPTANCE_PROFILES = new Set(['smoke', 'standard', 'full']);
 const VALID_ENVIRONMENT_PROFILES = new Set(['local-dev', 'local-demo', 'local-qa', 'docker-local']);
 const VALID_RELEASE_CHANNELS = new Set(['development', 'stable', 'explicit']);
 const VALID_MODULE_PRESETS = new Set(['capability', 'data-pack', 'integration-adapter', 'api-facade', 'workflow-extension']);
-const VALID_SITE_PRESETS = new Set(['company', 'commerce', 'apparel', 'electronics', 'telco']);
+const VALID_SITE_PRESETS = new Set(['company', 'commerce', 'apparel']);
 const VENDOR_OWNED_REPOSITORIES = Object.freeze(['nodics.ai', 'nodics.axis']);
 
 const MODULE_PRESET_DETAILS = Object.freeze({
@@ -134,9 +134,9 @@ const FRONTEND_REPOSITORIES = Object.freeze({
     },
     applicationWebTemplate: {
         code: 'application-web-template',
-        name: 'nodics.agora',
-        https: 'https://github.com/Nodics/nodics.agora.git',
-        ssh: 'git@github.com:Nodics/nodics.agora.git',
+        name: 'nodics.agora.apparel',
+        https: 'https://github.com/Nodics/nodics.agora.apparel.git',
+        ssh: 'git@github.com:Nodics/nodics.agora.apparel.git',
         type: 'commerce-site'
     },
     companySiteTemplate: {
@@ -185,24 +185,6 @@ const ACCELERATOR_PROFILES = Object.freeze({
         requiredApps: [],
         dataPacks: ['commonData', 'apparelData'],
         gates: ['guided initialization', 'application commerce data']
-    },
-    electronics: {
-        domains: ['common', 'electronics'],
-        requiredApps: [],
-        dataPacks: ['commonData', 'electronicsData'],
-        gates: ['guided initialization', 'application commerce data']
-    },
-    telco: {
-        domains: ['common', 'electronics', 'telco'],
-        requiredApps: [],
-        dataPacks: ['commonData', 'telcoData'],
-        gates: ['guided initialization', 'telco commerce data']
-    },
-    combined: {
-        domains: ['common', 'apparel', 'electronics', 'telco'],
-        requiredApps: [],
-        dataPacks: ['commonData', 'apparelData', 'electronicsData', 'telcoData'],
-        gates: ['guided initialization', 'multi-domain acceptance']
     }
 });
 
@@ -306,14 +288,7 @@ const installer = {
     },
 
     defaultCommerceSiteName: function (applicationName, accelerator) {
-        const commerceSuffixByAccelerator = {
-            apparel: 'apparel',
-            electronics: 'electronics',
-            telco: 'telco',
-            combined: 'commerce',
-            common: 'commerce'
-        };
-        return this.toApplicationSlug(applicationName) + '.' + (commerceSuffixByAccelerator[accelerator] || 'commerce');
+        return this.toApplicationSlug(applicationName) + '.' + (accelerator === 'apparel' ? 'apparel' : 'commerce');
     },
 
     isVendorOwnedName: function (value) {
@@ -432,7 +407,7 @@ const installer = {
             '  --apps=axis                      Standard apps to include. Default: axis',
             '  --without-commerce-site          Do not create a commerce/apparel site.',
             '  --without-company-site           Do not create a company site.',
-            '  --accelerator=common|apparel|electronics|telco|combined',
+            '  --accelerator=common|apparel',
             '  --execution-level=download|install|preflight|start|initialize|acceptance',
             '  --clone=https|ssh|existing       Default: https',
             '  --release=development            Git branch/tag to use. Default: development',
@@ -464,9 +439,9 @@ const installer = {
             '  --module-name=acmeLoyalty         Target backend module for add-module.',
             '  --module-preset=capability|data-pack|integration-adapter|api-facade|workflow-extension',
             '                                     Default: capability.',
-            '  --site-name=acme.electronics      Target site for add-site.',
+            '  --site-name=acme.outlet      Target site for add-site.',
             '  --site-type=commerce|company      Site template type for add-site. Default: commerce.',
-            '  --site-preset=apparel|electronics|telco|company|commerce',
+            '  --site-preset=apparel|company|commerce',
             '                                     Default follows --site-type and --accelerator.',
             '  --json                            Print structured JSON.',
             '  --help                            Show this help.',
@@ -603,7 +578,7 @@ const installer = {
             {
                 name: 'accelerator',
                 question: 'Business starter to run locally (' + (restrictedAccelerators.length ?
-                    restrictedAccelerators.join('/') : 'common/apparel/electronics/telco/combined') + ')',
+                    restrictedAccelerators.join('/') : Array.from(VALID_ACCELERATORS).join('/')) + ')',
                 defaultValue: restrictedAccelerators[0] || policy && policy.defaults && policy.defaults.accelerator || 'common',
                 fixed: restrictedAccelerators.length === 1
             },
@@ -780,7 +755,7 @@ const installer = {
             }
         }
         if (!VALID_ACCELERATORS.has(options.accelerator)) {
-            errors.push('Unknown accelerator `' + options.accelerator + '`. Use common, apparel, electronics, telco, or combined.');
+            errors.push('Unknown accelerator `' + options.accelerator + '`. Use common or apparel.');
         }
         if (!VALID_ACTIONS.has(options.action)) {
             errors.push('Unknown action `' + options.action + '`. Use plan, questionnaire, preflight, doctor, execute, status, start, stop, restart, logs, initialize, acceptance, repair, clean, backup, rollback, cleanup-workspace, uninstall, update-vendors, inventory, workspace-manifest, support-bundle, upgrade-check, diff-review, data-readiness, publishing-check, health, self-check, add-environment, add-module, add-site, troubleshooting, or version.');
@@ -830,13 +805,13 @@ const installer = {
         }
         if (options.action === 'add-site') {
             if (!options.siteName || !validSlug.test(options.siteName)) {
-                errors.push('add-site requires --site-name, for example --site-name=acme.electronics.');
+                errors.push('add-site requires --site-name, for example --site-name=acme.outlet.');
             }
             if (!VALID_SITE_TYPES.has(options.siteType)) {
                 errors.push('add-site requires --site-type=commerce or --site-type=company.');
             }
             if (!VALID_SITE_PRESETS.has(options.sitePreset)) {
-                errors.push('add-site requires --site-preset=apparel, electronics, telco, company, or commerce.');
+                errors.push('add-site requires --site-preset=apparel, company, or commerce.');
             }
             if (this.isVendorOwnedName(options.rawSiteName)) {
                 errors.push('add-site cannot target vendor-owned repositories such as nodics.ai or nodics.axis.');
@@ -1234,8 +1209,7 @@ const installer = {
             { stage: 'acceptance', cwd: project, command: 'npm run acceptance:local', when: runsAcceptance,
                 env: {
                     NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile
-                } },
-            { stage: 'acceptance', cwd: project, command: 'npm run test:multi-domain', when: options.accelerator === 'combined' }
+                } }
         ];
         return this.normalizeCommands(commands);
     },
@@ -1581,7 +1555,9 @@ const installer = {
             beginnerNextSteps: [
                 'Open Axis at ' + (this.expectedUrls(options).axis || 'disabled') + '.',
                 'Open the company site at ' + (this.expectedUrls(options).companySite || 'disabled') + '.',
-                'Open the commerce site at ' + (this.expectedUrls(options).commerceSite || 'disabled') + '.',
+                ...(options.commerceSite ? [options.mode === 'node'
+                    ? 'Run npm run dev in ' + options.application.commerceSitePath + ' to start the commerce site at ' + this.expectedUrls(options).commerceSite + '.'
+                    : 'Open the commerce site at ' + this.expectedUrls(options).commerceSite + '.'] : []),
                 'Keep custom work inside the named customer project, modules, environments, and sites.',
                 'Do not change nodics.ai or nodics.axis directly; report required framework or BackOffice changes upstream.'
             ],
@@ -2658,7 +2634,7 @@ const installer = {
             ['nodics/kickoff-backend', options.application.dockerBackendImageName],
             ['nodics.exp/nodics.axis', 'nodics.axis'],
             ['nodics.exp/nodics.nexus', options.application.companySiteName],
-            ['nodics.exp/nodics.agora', options.application.commerceSiteName],
+            ['nodics.exp/' + FRONTEND_REPOSITORIES.applicationWebTemplate.name, options.application.commerceSiteName],
             ['kickoffDockerLocal', options.application.dockerLocalEnvironmentName],
             ['kickoffLocal', options.application.localEnvironmentName],
             ['kickoffCore', options.application.coreModuleName],
@@ -2699,7 +2675,7 @@ const installer = {
             changed.push(this.upsertEnvFile(
                 path.join(options.application.commerceSitePath, '.env'),
                 {
-                    AGORA_SOLUTION: options.accelerator === 'common' ? 'commerce' : options.accelerator,
+                    AGORA_SOLUTION: 'apparel',
                     VITE_STOREFRONT_COMMERCE_PROXY_TARGET: 'http://localhost:4350'
                 },
                 path.join(options.application.commerceSitePath, '.env.example')
@@ -2947,7 +2923,8 @@ const installer = {
             ['README.md', 'index.html', '.env.example'].forEach(fileName => {
                 const filePath = path.join(options.application.commerceSitePath, fileName);
                 if (this.replaceTextInFile(filePath, [
-                    ['nodics.agora', options.application.commerceSiteName],
+                    [FRONTEND_REPOSITORIES.applicationWebTemplate.name, options.application.commerceSiteName],
+                    ['Nodics Agora Apparel', options.application.commerceSiteTitle],
                     ['Nodics Agora', options.application.commerceSiteTitle],
                     ['Agora', options.application.commerceSiteTitle]
                 ])) {
@@ -3739,7 +3716,8 @@ const installer = {
         }
         fs.mkdirSync(path.dirname(targetPath), { recursive: true });
         if (options.cloneMode === 'existing') {
-            const sourcePath = path.join(options.workspace, template.name);
+            const sibling = path.join(options.workspace, template.name);
+            const sourcePath = fs.existsSync(sibling) ? sibling : path.join(options.workspace, 'nodics.exp', template.name);
             if (this.isGitCheckout(sourcePath)) {
                 this.assertCleanCheckout(sourcePath);
             }
@@ -3794,7 +3772,8 @@ const installer = {
             ['Nodics Nexus', title],
             ['Nexus', title]
         ] : [
-            ['nodics.agora', options.siteName],
+            [FRONTEND_REPOSITORIES.applicationWebTemplate.name, options.siteName],
+            ['Nodics Agora Apparel', title],
             ['Nodics Agora', title],
             ['Agora', title]
         ];
@@ -3807,7 +3786,8 @@ const installer = {
         changed.push(...this.writeSiteGuidance(targetPath, options, title));
         if (options.siteType === 'commerce') {
             changed.push(this.upsertEnvFile(path.join(targetPath, '.env'), {
-                AGORA_SOLUTION: options.accelerator === 'common' ? 'commerce' : options.accelerator,
+                AGORA_SOLUTION: 'apparel',
+                VITE_AGORA_APPAREL_PORT: String(frontendPort),
                 VITE_STOREFRONT_COMMERCE_PROXY_TARGET: 'http://localhost:4350'
             }, path.join(targetPath, '.env.example')));
         } else {

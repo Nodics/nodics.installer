@@ -111,7 +111,7 @@ test('approved Application Builder scope avoids extra business descriptors', () 
 });
 
 test('creates an executable beginner local setup plan', () => {
-    const plan = installer.createSetupPlan(installer.parseOptions([
+    const options = installer.parseOptions([
         '--workspace=/tmp/nodicsRoot',
         '--application-name=Acme',
         '--project-name=acme.startio',
@@ -121,7 +121,8 @@ test('creates an executable beginner local setup plan', () => {
         '--apps=axis',
         '--accelerator=apparel',
         '--release=development'
-    ]));
+    ]);
+    const plan = installer.createSetupPlan(options);
     assert.equal(plan.contractVersion, 1);
     assert.equal(plan.operation, 'local-setup-plan');
     assert.equal(plan.dryRun, true);
@@ -181,6 +182,11 @@ test('creates an executable beginner local setup plan', () => {
     assert(plan.repositories.some(repository => repository.name === 'acme.apparel'));
     assert.equal(plan.repositories.find(repository => repository.name === 'acme.apparel').targetPath,
         '/tmp/nodicsRoot/acme.apparel');
+    assert.equal(plan.repositories.find(repository => repository.code === 'commerce-site').repository,
+        'https://github.com/Nodics/nodics.agora.apparel.git');
+    assert.equal(installer.selectedRepositories({ ...options, cloneMode: 'ssh' })
+        .find(repository => repository.code === 'commerce-site').repository,
+        'git@github.com:Nodics/nodics.agora.apparel.git');
     assert.equal(Object.prototype.propertyIsEnumerable.call(
         plan.repositories.find(repository => repository.name === 'acme.startio'), 'repository'), false);
     assert(!JSON.stringify(plan).includes('nodics.kickoff'));
@@ -243,16 +249,16 @@ test('creates a Docker Local setup plan with Docker preflight', () => {
     const plan = installer.createSetupPlan(installer.parseOptions([
         '--workspace=/tmp/nodicsRoot',
         '--mode=docker',
-        '--application-name=Telco Portal',
+        '--application-name=Retail Portal',
         '--apps=axis',
-        '--accelerator=telco'
+        '--accelerator=common'
     ]));
     assert(plan.prerequisites.find(check => check.code === 'docker').required);
     assert(plan.commands.some(command => command.command === 'npm run docker-local:preflight'));
     assert.equal(plan.expectedUrls.axis, 'http://localhost:4100');
     assert.equal(plan.expectedUrls.companySite, 'http://localhost:4200');
     assert.equal(plan.expectedUrls.commerceSite, 'http://localhost:4300');
-    assert.equal(plan.initialProvisioning.environment, 'telcoPortalDockerLocal');
+    assert.equal(plan.initialProvisioning.environment, 'retailPortalDockerLocal');
     assert(!Object.prototype.hasOwnProperty.call(plan.expectedUrls, 'nexus'));
     assert(!Object.prototype.hasOwnProperty.call(plan.expectedUrls, 'agora'));
 });
@@ -260,12 +266,12 @@ test('creates a Docker Local setup plan with Docker preflight', () => {
 test('accelerators do not add branded frontend applications', () => {
     const options = installer.parseOptions([
         '--workspace=/tmp/nodicsRoot',
-        '--application-name=Combined Store',
+        '--application-name=Apparel Store',
         '--apps=axis',
-        '--accelerator=combined'
+        '--accelerator=apparel'
     ]);
     assert.deepEqual(options.apps, ['axis']);
-    assert.equal(options.application.code, 'combined-store');
+    assert.equal(options.application.code, 'apparel-store');
 });
 
 test('beginner execution flags select matching execution levels', () => {
@@ -335,28 +341,28 @@ test('questionnaire answers merge into normal options', async () => {
     const baseOptions = installer.parseOptions(['--action=questionnaire', '--json']);
     const options = await installer.runQuestionnaire(baseOptions, {
         journey: 'reference',
-        applicationName: 'Customer Telco',
-        projectName: 'customer-telco.portal',
-        companySiteName: 'customer-telco.web',
-        commerceSiteName: 'customer-telco.commerce',
+        applicationName: 'Customer Outlet',
+        projectName: 'customer-outlet.portal',
+        companySiteName: 'customer-outlet.web',
+        commerceSiteName: 'customer-outlet.commerce',
         workspace: '/tmp/nodicsQuestionnaire',
         mode: 'docker',
         apps: 'axis',
-        accelerator: 'combined',
+        accelerator: 'apparel',
         cloneMode: 'ssh',
         release: 'master'
     });
     assert.equal(options.action, 'questionnaire');
-    assert.equal(options.application.name, 'Customer Telco');
-    assert.equal(options.application.code, 'customer-telco');
-    assert.equal(options.application.projectName, 'customer-telco.portal');
-    assert.equal(options.application.coreModuleName, 'customerTelcoCore');
-    assert.equal(options.application.apiModuleName, 'customerTelcoApi');
-    assert.equal(options.application.integrationModuleName, 'customerTelcoInt');
-    assert.equal(options.application.localEnvironmentName, 'customerTelcoLocal');
-    assert.equal(options.application.dockerLocalEnvironmentName, 'customerTelcoDockerLocal');
-    assert.equal(options.application.companySiteName, 'customer-telco.web');
-    assert.equal(options.application.commerceSiteName, 'customer-telco.commerce');
+    assert.equal(options.application.name, 'Customer Outlet');
+    assert.equal(options.application.code, 'customer-outlet');
+    assert.equal(options.application.projectName, 'customer-outlet.portal');
+    assert.equal(options.application.coreModuleName, 'customerOutletCore');
+    assert.equal(options.application.apiModuleName, 'customerOutletApi');
+    assert.equal(options.application.integrationModuleName, 'customerOutletInt');
+    assert.equal(options.application.localEnvironmentName, 'customerOutletLocal');
+    assert.equal(options.application.dockerLocalEnvironmentName, 'customerOutletDockerLocal');
+    assert.equal(options.application.companySiteName, 'customer-outlet.web');
+    assert.equal(options.application.commerceSiteName, 'customer-outlet.commerce');
     assert.equal(options.workspace, '/tmp/nodicsQuestionnaire');
     assert.equal(options.mode, 'docker');
     assert.deepEqual(options.apps, ['axis']);
@@ -392,7 +398,7 @@ test('policy pack constrains setup choices without becoming a solution descripto
     assert.throws(() => installer.createSetupPlan(installer.parseOptions([
         '--workspace=' + workspace,
         '--application-name=Policy Acme',
-        '--accelerator=telco',
+        '--accelerator=common',
         '--policy-pack=' + policyPath
     ])), /not allowed by policy/);
 
@@ -540,7 +546,7 @@ test('rebrand rewrites generated topology frontend roots', () => {
                 frontends: [
                     { code: 'axis', label: 'Axis', cwd: '{workspaceRoot}/nodics.exp/nodics.axis' },
                     { code: 'nexus', label: 'Nexus', cwd: '{workspaceRoot}/nodics.exp/nodics.nexus' },
-                    { code: 'agora', label: 'Agora', cwd: '{workspaceRoot}/nodics.exp/nodics.agora' }
+                    { code: 'agora', label: 'Agora', cwd: '{workspaceRoot}/nodics.exp/nodics.agora.apparel' }
                 ]
             }
         }
@@ -585,7 +591,7 @@ test('rebrand rewrites generated topology frontend roots', () => {
     installer.renameProjectIdentityPaths(projectPath, options);
     installer.updateProjectTopologyIdentity(projectPath, options);
     installer.rebrandProjectFiles(projectPath, options);
-    installer.configureFrontendEnvironmentFiles(options);
+    installer.configureFrontendEnvironmentFiles({ ...options, accelerator: 'common' });
     assert.equal(fs.readFileSync(path.join(projectPath, 'nodics.project.json'), 'utf8'), projectDescriptorBefore);
     const renamedServerConfigPath = path.join(projectPath, 'envs', 'acmeLocal', 'platformServer', 'config');
     assert(!fs.existsSync(path.join(projectPath, 'modules', 'kickoffCore')));
@@ -1510,22 +1516,22 @@ test('add-site creates one requested customer site from template and records top
         '--application-name=Acme',
         '--project-name=acme.startio',
         '--action=add-site',
-        '--site-name=acme.electronics',
+        '--site-name=acme.outlet',
         '--site-type=commerce',
-        '--accelerator=electronics',
+        '--accelerator=apparel',
         '--clone=existing',
         '--yes'
     ]);
     const plan = installer.createSetupPlan(options);
     fs.mkdirSync(options.application.projectPath, { recursive: true });
     fs.writeFileSync(path.join(options.application.projectPath, '.env.example'), 'NODICS_FRAMEWORK_ROOT=../nodics.ai\n');
-    const templatePath = path.join(workspace, 'nodics.agora');
+    const templatePath = path.join(workspace, 'nodics.exp', 'nodics.agora.apparel');
     fs.mkdirSync(templatePath, { recursive: true });
     fs.writeFileSync(path.join(templatePath, 'package.json'), JSON.stringify({
-        name: 'nodics.agora',
+        name: 'nodics.agora.apparel',
         version: '0.0.0'
     }, null, 2));
-    fs.writeFileSync(path.join(templatePath, 'README.md'), '# Nodics Agora\n');
+    fs.writeFileSync(path.join(templatePath, 'README.md'), '# Nodics Agora Apparel\n`nodics.agora.apparel`\n');
     fs.writeFileSync(path.join(templatePath, 'index.html'), '<title>Agora</title>\n');
     fs.writeFileSync(path.join(templatePath, '.env.example'), 'AGORA_SOLUTION=apparel\n');
     installer.writeEvidence(plan.evidencePath, installer.createEvidence(plan, options));
@@ -1533,24 +1539,26 @@ test('add-site creates one requested customer site from template and records top
     const result = installer.addSite(plan, options);
 
     assert.equal(result.operation, 'local-expansion-add-site');
-    assert.equal(result.siteName, 'acme.electronics');
+    assert.equal(result.siteName, 'acme.outlet');
     assert.equal(result.siteType, 'commerce');
-    assert.equal(result.sitePreset, 'electronics');
+    assert.equal(result.sitePreset, 'apparel');
     assert.equal(result.frontendPort, 3400);
     assert.equal(result.install.status, 'passed');
     assert(fs.existsSync(result.backup.manifestPath));
-    const sitePath = path.join(workspace, 'acme.electronics');
-    assert.equal(installer.readJsonFile(path.join(sitePath, 'package.json')).name, 'acme.electronics');
-    assert.match(fs.readFileSync(path.join(sitePath, 'README.md'), 'utf8'), /Acme Electronics/);
+    const sitePath = path.join(workspace, 'acme.outlet');
+    assert.equal(installer.readJsonFile(path.join(sitePath, 'package.json')).name, 'acme.outlet');
+    assert.equal(fs.readFileSync(path.join(sitePath, 'README.md'), 'utf8'), '# Acme Outlet\n`acme.outlet`\n');
     assert.match(fs.readFileSync(path.join(sitePath, 'AGENTS.md'), 'utf8'), /customer-owned `commerce` site/);
-    assert.match(fs.readFileSync(path.join(sitePath, '.env'), 'utf8'), /AGORA_SOLUTION=electronics/);
+    const environment = fs.readFileSync(path.join(sitePath, '.env'), 'utf8');
+    assert.match(environment, /^AGORA_SOLUTION=apparel$/m);
+    assert.match(environment, /^VITE_AGORA_APPAREL_PORT=3400$/m);
     assert(!fs.existsSync(path.join(options.application.projectPath, 'nodics.project.json')));
     assert(!fs.existsSync(path.join(options.application.projectPath, '.env')));
     const evidence = installer.readEvidence(result.evidencePath);
     assert.equal(evidence.entries[0].action, 'add-site');
-    assert.equal(evidence.entries[0].siteName, 'acme.electronics');
+    assert.equal(evidence.entries[0].siteName, 'acme.outlet');
     assert.equal(evidence.entries[0].siteType, 'commerce');
-    assert.equal(evidence.entries[0].sitePreset, 'electronics');
+    assert.equal(evidence.entries[0].sitePreset, 'apparel');
     assert.equal(evidence.entries[0].frontendPort, 3400);
 });
 
@@ -1582,7 +1590,7 @@ test('CLI prints beginner-readable JSON errors without stack traces', () => {
         '--workspace=/tmp/nodicsRoot',
         '--action=add-site',
         '--yes',
-        '--site-name=acme.electronics',
+        '--site-name=acme.outlet',
         '--application-name=Acme',
         '--project-name=acme.startio',
         '--json'

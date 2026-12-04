@@ -230,7 +230,7 @@ The installer records enterprise setup choices in the plan and evidence:
 - `--fix` with `--action=doctor --yes` for safe installer metadata repair
 - `--explain` with logs and beginner reports
 - `--module-preset=capability|data-pack|integration-adapter|api-facade|workflow-extension`
-- `--site-preset=apparel|electronics|telco|company|commerce`
+- `--site-preset=apparel|company|commerce`
 - `--policy-pack=/path`, `--offline-cache=/path`, `--proxy=...`, and
   `--npm-registry=...`
 
@@ -273,7 +273,7 @@ This plans a local setup using:
 - `acme.startio` for the customer backend application project;
 - `nodics.axis` for BackOffice, unchanged;
 - `acme.web` for the company site, derived from the Nexus template;
-- `acme.apparel` for the apparel commerce site, derived from the Agora template.
+- `acme.apparel` for the apparel commerce site, derived from the Agora Apparel template.
 
 Starter templates may still be used internally, but the user's local workspace,
 environment identity, evidence, and beginner plan use the application name. The
@@ -315,7 +315,7 @@ Customer work belongs in the named customer repositories:
 
 - backend application project, for example `acme.startio`;
 - company site, for example `acme.web`;
-- commerce sites, for example `acme.apparel` or `acme.electronics`;
+- commerce sites, for example `acme.apparel` or `acme.outlet`;
 - customer-owned modules and environments created later by expansion actions.
 
 It is fine to read `nodics.ai` and `nodics.axis`, run documented scripts from
@@ -347,7 +347,7 @@ The questionnaire uses plain setup language:
 6. Workspace folder: where Nodics should live.
 7. Runtime mode: direct Node.js local processes or Docker Local.
 8. Standard applications: Axis or no standard app.
-9. Accelerator: common, apparel, electronics, telco, or combined.
+9. Accelerator: common or apparel.
 10. Repository access: HTTPS, SSH, or existing local repositories.
 11. Branch or tag: normally `development` for active development.
 
@@ -389,8 +389,7 @@ the entry point for controlled expansion:
 - `add-environment` for another environment such as QA, staging, production
   simulation, or an additional local variant;
 - `add-module` for a new customer-owned backend module;
-- `add-site` for another customer-facing site such as electronics, telco, or a
-  future storefront.
+- `add-site` for another customer-facing site such as a second Apparel storefront.
 
 Those expansion actions must read the existing installer evidence and project
 identity before creating anything. They must add only the requested item, update
@@ -431,9 +430,9 @@ npx github:Nodics/nodics.installer \
   --yes \
   --application-name=Acme \
   --project-name=acme.startio \
-  --site-name=acme.electronics \
+  --site-name=acme.outlet \
   --site-type=commerce \
-  --accelerator=electronics \
+  --accelerator=apparel \
   --workspace=/Users/me/Projects/NodicsCustomer
 ```
 
@@ -531,17 +530,16 @@ instead of resetting or overwriting local work.
 
 ## Accelerator Profiles
 
-Accelerators choose the starter business experience for the named application.
-They no longer add branded frontend applications such as Agora or Nexus to the
-user's workspace.
+The accelerator selects the named application’s backend starter and data packs.
+When a commerce site is requested, the installer uses `nodics.agora.apparel`
+as the frontend template for either starter. The generated site keeps its customer
+name. Run `npm run dev` in that directory to start it. Each additional commerce
+site uses the port recorded by `add-site` in `VITE_AGORA_APPAREL_PORT`.
 
 | Accelerator | Domains | Required apps | Data packs |
 | --- | --- | --- | --- |
 | `common` | common | none | `<application>.commonData` |
 | `apparel` | common, apparel | none | `<application>.commonData`, `<application>.apparelData` |
-| `electronics` | common, electronics | none | `<application>.commonData`, `<application>.electronicsData` |
-| `telco` | common, electronics, telco | none | `<application>.commonData`, `<application>.telcoData` |
-| `combined` | common, apparel, electronics, telco | none | all listed application data packs |
 
 ## Node Local And Docker Local
 

@@ -301,7 +301,7 @@ Later customer growth must be handled through explicit expansion actions:
 - `add-environment` for QA, staging, production simulation, or another local
   runtime variant;
 - `add-module` for a new customer-owned backend module;
-- `add-site` for another company or commerce site such as electronics or telco.
+- `add-site` for another company or commerce site such as a second Apparel storefront.
 
 Expansion actions must read existing setup evidence, preserve current project
 identity, refuse dirty repositories, update project contracts deterministically,
@@ -338,9 +338,9 @@ npx github:Nodics/nodics.installer#v0.7.2 \
   --workspace=/tmp/nodics-fresh \
   --application-name=Acme \
   --project-name=acme.startio \
-  --site-name=acme.electronics \
+  --site-name=acme.outlet \
   --site-type=commerce \
-  --accelerator=electronics
+  --accelerator=apparel
 ```
 
 ## Security Review
