@@ -19,11 +19,11 @@ A user working inside Codex, Claude Code, GitHub Copilot, or another
 repository-aware AI coding tool can start by giving the AI tool a Nodics GitHub
 repository URL. That path does not need downloading this installer first.
 
-Use this installer only when the user's goal is to create, repair, preflight,
-start, initialize, accept, or inspect a local customer workspace. If the user is
-asking for architecture, code analysis, source changes, reviews, or module
-documentation inside an existing Nodics repository, follow that repository's
-root `AGENTS.md` and nearest module guidance instead.
+Use the Installer for first-machine setup or an explicitly requested
+local customer workspace operation. Confirm the target before changes. In a
+prepared checkout use the project's existing commands for normal startup.
+Source work follows the owning repository and module guidance. An outage,
+reset, credential rotation or release needs its own authority and evidence.
 
 When the installer is used from an AI tool, confirm the target workspace before
 mutating actions and keep generated customer-local output out of source
