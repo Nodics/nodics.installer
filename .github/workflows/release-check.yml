@@ -32,8 +32,8 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           registry-url: https://registry.npmjs.org
-      - name: Install
-        run: npm install
+      - name: Keep dependency-free tooling reproducible
+        run: node -e "const p=require('./package.json'); if (['dependencies','devDependencies','optionalDependencies','peerDependencies'].some(k=>Object.keys(p[k]||{}).length)) throw Error('Add a lockfile, clean install and audit before introducing dependencies')"
       - name: Test
         run: npm test
       - name: Syntax check
@@ -54,3 +54,13 @@ jobs:
             self-check.json
             plan-smoke.json
             npm-pack.json
+
+  promotion:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && 'Nodics development verified' || 'Nodics verification summary' }}
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require successful verification on every Node version
+        run: test "${{ needs.test.result }}" = success
