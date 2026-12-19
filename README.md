@@ -190,7 +190,7 @@ what will happen before the machine is changed.
 | Stop | `npx github:Nodics/nodics.installer --action=stop --yes` | Stops the local topology through the customer project. |
 | Restart | `npx github:Nodics/nodics.installer --action=restart --yes` | Stops and starts the local topology again. |
 | Logs | `npx github:Nodics/nodics.installer --action=logs` | Lists topology logs and prints recent lines. |
-| Initialize | `npx github:Nodics/nodics.installer --action=initialize --yes` | Starts if needed, then runs guided initialization. |
+| Initialize | `npx github:Nodics/nodics.installer --action=initialize --yes` | Starts if needed. Use Axis Guided setup for owner releases. Only the explicit `local-demo` profile runs the named demo commands. |
 | Acceptance | `npx github:Nodics/nodics.installer --action=acceptance --yes` | Starts if needed, then runs local acceptance checks. |
 | Repair | `npx github:Nodics/nodics.installer --action=repair --yes` | Reapplies installer identity and framework links without recloning. |
 | Clean | `npx github:Nodics/nodics.installer --action=clean --yes` | Removes generated runtime files only; refuses while topology is running. |
@@ -368,7 +368,7 @@ with.
 | `install` | Download/reuse repositories, apply identity, install framework dependencies, configure the application project, and install project/frontend dependencies. |
 | `preflight` | Run download, identity, framework install, configure, dependency install, machine checks, and topology preflight. This is the default execution level. |
 | `start` | Run everything through preflight, then start the selected topology. |
-| `initialize` | Start services and run guided initialization when selected. |
+| `initialize` | Start services. Run selected demo commands only for `local-demo`. |
 | `acceptance` | Run the longest local validation path when `--acceptance` is also selected. |
 
 Recommended beginner sequence:

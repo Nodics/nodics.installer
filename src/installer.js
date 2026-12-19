@@ -1063,7 +1063,9 @@ const installer = {
         }
         const packageJson = this.readJsonFile(packagePath);
         const scripts = packageJson.scripts || {};
-        const expected = ['acceptance:guided-initialization', 'acceptance:local'];
+        const expected = options.environmentProfile === 'local-demo' && options.accelerator !== 'common'
+            ? ['acceptance:guided-initialization'] : [];
+        if (options.executionLevel === 'acceptance' || options.acceptance) expected.push('acceptance:local');
         const missing = expected.filter(script => !scripts[script]);
         return {
             status: missing.length ? 'warning' : 'passed',
@@ -1191,6 +1193,7 @@ const installer = {
     nodeCommands: function (options) {
         const project = options.application.projectPath;
         const runsAcceptance = options.executionLevel === 'acceptance' || options.acceptance;
+        const demo = options.environmentProfile === 'local-demo';
         const commands = [
             { stage: 'configure', cwd: project, command: 'npm run configure:framework',
                 env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } },
@@ -1202,10 +1205,10 @@ const installer = {
             { stage: 'preflight', cwd: project, command: 'npm run topology:preflight' },
             { stage: 'start', cwd: project, command: 'npm run topology:start:all', when: options.apps.length > 0 || options.companySite || options.commerceSite },
             { stage: 'start', cwd: project, command: 'npm run topology:start', when: options.apps.length === 0 && !options.companySite && !options.commerceSite },
-            { stage: 'initialize', cwd: project, command: 'npm run acceptance:nexus-cms-media-seed', when: options.companySite,
+            { stage: 'initialize', cwd: project, command: 'npm run acceptance:nexus-cms-media-seed', when: demo && options.companySite,
                 env: { NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false' } },
-            { stage: 'initialize', cwd: project, command: 'npm run acceptance:agora-cms-media-seed', when: options.accelerator !== 'common' },
-            { stage: 'initialize', cwd: project, command: 'npm run acceptance:guided-initialization', when: options.accelerator !== 'common' },
+            { stage: 'initialize', cwd: project, command: 'npm run acceptance:agora-cms-media-seed', when: demo && options.accelerator !== 'common' },
+            { stage: 'initialize', cwd: project, command: 'npm run acceptance:guided-initialization', when: demo && options.accelerator !== 'common' },
             { stage: 'acceptance', cwd: project, command: 'npm run acceptance:local', when: runsAcceptance,
                 env: {
                     NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile
@@ -2588,11 +2591,6 @@ const installer = {
                 path.join(envsPath, options.application.localEnvironmentName)));
             renamed.push(...this.removePathIfExists(path.join(envsPath, 'kickoffDockerLocal')));
         }
-        const servicePath = path.join(modulesPath, options.application.integrationModuleName, 'src', 'service');
-        renamed.push(...this.renamePathIfExists(
-            path.join(servicePath, 'defaultKickoffEditorialProcessAdapterService.js'),
-            path.join(servicePath, 'default' + options.application.servicePrefix + 'EditorialProcessAdapterService.js')
-        ));
         return renamed;
     },
 
@@ -3047,6 +3045,10 @@ const installer = {
 
     runGuidedInitialization: function (options) {
         const commands = [];
+        if (options.environmentProfile !== 'local-demo') {
+            return { status: 'skipped', operation: 'guided-initialization', commands,
+                reason: 'Select and import owner releases in Axis Guided setup.', finishedAt: new Date().toISOString() };
+        }
         if (options.companySite) {
             commands.push(this.runProjectCommand(options, 'acceptance:nexus-cms-media-seed', [], false, {
                 NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false'
