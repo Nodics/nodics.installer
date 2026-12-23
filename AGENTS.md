@@ -4,8 +4,7 @@
 Nodics local setup.
 
 It follows the standard Nodics module-shaped package contract while remaining
-non-runtime tooling. Keep `package.json.nodics.runtimeModule` and
-`package.json.nodics.loadableByNodicsModuleLoader` set to `false`.
+non-runtime tooling. Keep `package.json.nodics.runtimeModule` false. Omit the redundant loader flag and disabled surfaces.
 
 Use this repository when a user does not yet have `nodics.ai`,
 `nodics.axis`, or a named customer application project locally. The installer asks beginner

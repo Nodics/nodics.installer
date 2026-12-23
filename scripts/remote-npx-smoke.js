@@ -1,4 +1,22 @@
 #!/usr/bin/env node
+/*
+    Nodics - Enterprise Micro-Services Management Framework
+
+    Copyright (c) 2026 Nodics All rights reserved.
+
+    This software is governed by the Nodics Source-Available Commercial License.
+    You may use, copy, modify, deploy, or distribute it only as permitted by the
+    root LICENSE file or a separate written agreement with Nodics.
+
+ */
+
+/**
+ * @module nodics.installer/scripts/remote-npx-smoke
+ * @description Exercises the selected remote package in a smoke workspace and fails on an unexpected command result.
+ * @layer tooling
+ * @owner nodics.installer
+ * @override Use the workspace and package inputs for a controlled run. This script invokes external commands.
+ */
 'use strict';
 
 const childProcess = require('node:child_process');

@@ -10,6 +10,13 @@
 
  */
 
+/**
+ * @module nodics.installer/bin/nodics-installer
+ * @description Passes CLI arguments to the installer and reports failures in the requested text or JSON format.
+ * @layer cli
+ * @owner nodics.installer
+ * @override Keep argument handling in the installer service and preserve the command exit status.
+ */
 'use strict';
 
 const installer = require('../src/installer');

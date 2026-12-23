@@ -145,7 +145,7 @@ The bundle manifest records file sizes and SHA-256 hashes for support handoff.
 
 Plans and evidence now include:
 
-- environment profiles: `local-dev`, `local-demo`, `local-qa`, `docker-local`;
+- environment profiles: `local-dev`, `local-demo`, `local-qa`, and `docker-local` for prepared Docker projects;
 - acceptance profiles: `smoke`, `standard`, `full`;
 - release channels: `development`, `stable`, `explicit`;
 - support matrix for Node.js, npm, Git, MongoDB, Redis, Elasticsearch, Docker,
@@ -424,8 +424,8 @@ Starter templates must keep the installer contract stable:
 4. Run `--action=doctor` and fix local machine issues.
 5. Run `--action=execute --yes --execution-level=preflight`.
 6. Run `--action=start --yes`.
-7. Open Axis, the company site, and the commerce site.
-8. Run `--action=initialize --yes`.
-9. Run `--action=acceptance --yes`.
+7. Start Axis and the selected sites separately in their own repositories.
+8. Use Axis Guided setup for normal initialization. The optional Apparel demo requires `--action=initialize --environment-profile=local-demo --accelerator=apparel --yes --approve-publications`.
+9. For approved Local acceptance, run `--action=acceptance --yes --approve-publications`.
 10. Use `--action=logs` and `--action=status` when something is unclear.
 11. Run `--action=stop --yes` when finished.

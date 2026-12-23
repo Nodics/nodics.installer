@@ -11,8 +11,7 @@ commands, or `.env` details before seeing a clear setup plan.
 The package follows the standard Nodics module-shaped repository contract:
 `package.json`, `nodics.js`, `AGENTS.md`, `README.md`, `config/`, and focused
 tests are present so Nodics tooling and AI agents can identify ownership. It is
-still a non-runtime tooling package: `package.json.nodics.runtimeModule` and
-`package.json.nodics.loadableByNodicsModuleLoader` are both `false`.
+excluded from runtime loading by `package.json.nodics.runtimeModule: false`.
 
 ## Quick Start
 
@@ -24,7 +23,7 @@ npx github:Nodics/nodics.installer
 
 When started from a normal terminal, that command asks guided questions first:
 application name, accelerator, commerce site folder, company site folder,
-backend project code/folder, workspace folder, local mode, Axis selection, repository
+backend project code/folder, workspace folder, Axis selection, repository
 access, and release branch. After the answers, it prints a dry-run setup plan.
 It does not clone repositories, install dependencies, start services, or write
 project files.
@@ -168,7 +167,7 @@ local package script to run.
 3. check local prerequisites;
 4. download or reuse required repositories;
 5. create the named application project with the selected first local environment;
-6. install dependencies;
+6. install dependencies and validate the project with its installed CLI;
 7. start the selected local topology when explicitly requested;
 8. guide initialization and acceptance;
 9. write resumable setup evidence.
@@ -190,8 +189,8 @@ what will happen before the machine is changed.
 | Stop | `npx github:Nodics/nodics.installer --action=stop --yes` | Stops the local topology through the customer project. |
 | Restart | `npx github:Nodics/nodics.installer --action=restart --yes` | Stops and starts the local topology again. |
 | Logs | `npx github:Nodics/nodics.installer --action=logs` | Lists topology logs and prints recent lines. |
-| Initialize | `npx github:Nodics/nodics.installer --action=initialize --yes` | Starts if needed. Use Axis Guided setup for owner releases. Only the explicit `local-demo` profile runs the named demo commands. |
-| Acceptance | `npx github:Nodics/nodics.installer --action=acceptance --yes` | Starts if needed, then runs local acceptance checks. |
+| Initialize | `npx github:Nodics/nodics.installer --action=initialize --yes` | Starts if needed. Use Axis Guided setup for owner releases. Only `local-demo` runs the named demo commands. Guided Apparel publication requires separate `--approve-publications` consent. |
+| Acceptance | `npx github:Nodics/nodics.installer --action=acceptance --yes --approve-publications` | Starts if needed, then runs approved Local acceptance. This can install data and publish. |
 | Repair | `npx github:Nodics/nodics.installer --action=repair --yes` | Reapplies installer identity and framework links without recloning. |
 | Clean | `npx github:Nodics/nodics.installer --action=clean --yes` | Removes generated runtime files only; refuses while topology is running. |
 | Backup | `npx github:Nodics/nodics.installer --action=backup --yes` | Archives installer-generated customer roots while protecting vendor repositories. |
@@ -289,8 +288,7 @@ uses:
 - `modules/acmeInt` for customer integration customizations;
 - `envs/acmeLocal` for the first direct Node.js local runtime composition.
 
-If the customer explicitly selects `--mode=docker`, the first local environment
-is `envs/acmeDockerLocal` instead. The first installer execution keeps only the
+Reference setup uses Native Local. The first installer execution keeps only the
 selected local environment. Additional environments, modules, and sites are
 treated as later expansion work so the first workspace stays understandable for
 a beginner.
@@ -345,7 +343,7 @@ The questionnaire uses plain setup language:
 4. Company site folder: for example `acme.web`.
 5. Backend project code/folder: for example `acme.startio`.
 6. Workspace folder: where Nodics should live.
-7. Runtime mode: direct Node.js local processes or Docker Local.
+7. Reference setup selects direct Node.js local processes.
 8. Standard applications: Axis or no standard app.
 9. Accelerator: common or apparel.
 10. Repository access: HTTPS, SSH, or existing local repositories.
@@ -365,21 +363,30 @@ with.
 | Level | What happens |
 | --- | --- |
 | `download` | Create the workspace and clone or reuse repositories. |
-| `install` | Download/reuse repositories, apply identity, install framework dependencies, configure the application project, and install project/frontend dependencies. |
-| `preflight` | Run download, identity, framework install, configure, dependency install, machine checks, and topology preflight. This is the default execution level. |
+| `install` | Download/reuse repositories, apply identity, install Framework, project and frontend dependencies, then validate the project using its installed CLI. |
+| `preflight` | Run download, identity, dependency installation, project validation, machine checks, and topology preflight. This is the default execution level. |
 | `start` | Run everything through preflight, then start the selected topology. |
 | `initialize` | Start services. Run selected demo commands only for `local-demo`. |
-| `acceptance` | Run the longest local validation path when `--acceptance` is also selected. |
+| `acceptance` | Run Local acceptance with separate `--approve-publications` consent. |
 
 Recommended beginner sequence:
 
 1. Run the default plan and read it.
 2. Run `--action=preflight` and resolve missing software or busy ports.
 3. Run `--action=execute --yes --execution-level=download` to download the source.
-4. Run `--action=execute --yes --execution-level=install` to configure the application project and install dependencies.
+4. Run `--action=execute --yes --execution-level=install` to install dependencies and validate the project.
 5. Run `--action=execute --yes --execution-level=preflight` to run installer and topology checks.
 6. Run `--action=execute --yes --execution-level=start` when the machine is ready to start services.
-7. Use `--execution-level=initialize` or `--execution-level=acceptance --acceptance` for the longer data and validation path.
+7. Review the installation and publication scope before choosing `--execution-level=initialize` or `--execution-level=acceptance`.
+
+An explicit action and `--yes` authorize execution. The installer forwards
+`--execute` to the Media seed commands. Guided Apparel initialization and
+Local acceptance require an additional `--approve-publications` for this run.
+The installer checks consent before setup and forwards it only to those
+commands. Existing evidence, `--fresh-data` and `--yes` cannot grant publication
+or reset authority. A plan lists any missing approval. Validation requires
+the installed project CLI. After a failed or incomplete dependency install,
+fix the install and resume with `--from-step=install`.
 
 ## Later Expansion
 
@@ -558,10 +565,14 @@ Expected URLs include:
 - WCMS Staged API: `http://localhost:4312`
 - WCMS Online API: `http://localhost:4314`
 - Process API: `http://localhost:4330`
-- Engagement API: `http://localhost:4340`
+- Engagement uses `engagementApi` on Process.
+- Commerce Staged API: `http://localhost:4352`
+- Waste API: `http://localhost:4370`
 - Commerce API: `http://localhost:4350`
 
-Docker Local is for a more isolated production-simulation setup:
+The reference installer has no Docker environment to create. Only a prepared
+project with its Docker Local environment and matching npm commands may select
+this mode explicitly.
 
 ```bash
 --mode=docker
@@ -645,7 +656,7 @@ npx github:Nodics/nodics.installer \
 
 If a port is busy, stop the process that owns the port or change the project
 topology port before starting again. The default Node Local ports are
-`3100`, `3200`, `3300`, `4300`, `4312`, `4314`, `4330`, `4340`, and `4350`.
+`3100`, `3200`, `3300`, `4300`, `4312`, `4314`, `4330`, `4350`, `4352`, and `4370`.
 Docker Local uses `4100`, `4200`, `4300`, `5300`, `5312`, `5314`, `5330`,
 `5340`, and `5350`.
 
@@ -722,7 +733,9 @@ npx github:Nodics/nodics.installer \
 
 npx github:Nodics/nodics.installer \
   --action=initialize \
-  --yes \
+  --environment-profile=local-demo \
+  --accelerator=apparel \
+  --yes --approve-publications \
   --application-name=Acme \
   --project-name=acme.startio \
   --company-site-name=acme.web \
@@ -730,12 +743,13 @@ npx github:Nodics/nodics.installer \
   --workspace=/Users/me/Projects/NodicsCustomer
 ```
 
+The initialization example requires approval for the Apparel demo and its publications.
 If the same media-reference error repeats on a fresh runtime, the accelerator
 data pack needs a source fix in its import order or missing media reference seed
 data. Treat that as a framework/application data issue, not a local machine
 setup issue.
 
-For Docker Local, first confirm Docker Desktop is running:
+For an existing Docker-enabled project, first confirm Docker Desktop is running.
 
 ```bash
 docker info

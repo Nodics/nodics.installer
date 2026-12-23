@@ -9,6 +9,13 @@
 
  */
 
+/**
+ * @module nodics.installer/src/installer
+ * @description Plans and executes the selected workspace journey, including checkout, project identity and startup stages.
+ * @layer tooling
+ * @owner nodics.installer
+ * @override Keep vendor sources separate from customer files and preserve saved stage identity when resuming work.
+ */
 'use strict';
 
 const childProcess = require('node:child_process');
@@ -367,7 +374,7 @@ const installer = {
             '  --action=restart --yes    Stop and start the selected topology.',
             '  --action=logs             Show topology log files and optional excerpts.',
             '  --action=initialize --yes Run guided initialization.',
-            '  --action=acceptance --yes Run local acceptance checks.',
+            '  --action=acceptance --yes --approve-publications Run local acceptance checks.',
             '  --action=repair --yes     Reapply installer identity and framework links.',
             '  --action=clean --yes      Remove generated runtime files only.',
             '  --action=cleanup-workspace --yes',
@@ -403,7 +410,7 @@ const installer = {
             '                                  Commerce/apparel site folder. Default: <app>.<accelerator>',
             '  --company-site-name=my-store.web Company site folder. Default: <app>.web',
             '  --workspace=/absolute/path       Default: ~/Nodics/nodicsRoot',
-            '  --mode=node|docker               Default: node',
+            '  --mode=node                      Reference setup uses Native Local.',
             '  --apps=axis                      Standard apps to include. Default: axis',
             '  --without-commerce-site          Do not create a commerce/apparel site.',
             '  --without-company-site           Do not create a company site.',
@@ -414,9 +421,10 @@ const installer = {
             '  --sample-data                     Include starter sample data guidance.',
             '  --fresh-data                      Prefer clean initialization data where supported.',
             '  --acceptance                      Run local acceptance commands at acceptance level.',
+            '  --approve-publications            Approve normal guided or Local publications for this run only.',
             '  --acceptance-profile=smoke|standard|full',
             '                                     Default: standard.',
-            '  --environment-profile=local-dev|local-demo|local-qa|docker-local',
+            '  --environment-profile=local-dev|local-demo|local-qa',
             '                                     Default follows --mode.',
             '  --release-channel=development|stable|explicit',
             '                                     Default: development.',
@@ -530,6 +538,7 @@ const installer = {
             initialize: this.hasFlag(args, '--initialize') || action === 'initialize',
             acceptance: this.hasFlag(args, '--acceptance') || action === 'acceptance',
             yes: this.hasFlag(args, '--yes'),
+            approvePublications: this.hasFlag(args, '--approve-publications'),
             json: this.hasFlag(args, '--json'),
             proxy: this.readOption(args, '--proxy', ''),
             npmRegistry: this.readOption(args, '--npm-registry', ''),
@@ -560,8 +569,6 @@ const installer = {
     getQuestionnaireFields: function (policy) {
         const restrictedAccelerators = policy && Array.isArray(policy.allowedAccelerators) ?
             policy.allowedAccelerators.filter(accelerator => VALID_ACCELERATORS.has(accelerator)) : [];
-        const restrictedModes = policy && Array.isArray(policy.allowedModes) ?
-            policy.allowedModes.filter(mode => VALID_MODES.has(mode)) : [];
         const restrictedApps = policy && Array.isArray(policy.requiredApps) ?
             policy.requiredApps.filter(app => VALID_APPS.has(app)) : [];
         return [
@@ -604,9 +611,9 @@ const installer = {
             },
             {
                 name: 'mode',
-                question: 'Runtime mode (' + (restrictedModes.length ? restrictedModes.join('/') : 'node/docker') + ')',
-                defaultValue: restrictedModes[0] || policy && policy.defaults && policy.defaults.mode || 'node',
-                fixed: restrictedModes.length === 1
+                question: 'Reference runtime mode (node)',
+                defaultValue: 'node',
+                fixed: true
             },
             {
                 name: 'apps',
@@ -720,7 +727,11 @@ const installer = {
             errors.push('Unknown journey `' + options.journey + '`. Use reference or project.');
         }
         if (!VALID_MODES.has(options.mode)) {
-            errors.push('Unknown local mode `' + options.mode + '`. Use node or docker.');
+            errors.push('Unknown local mode `' + options.mode + '`. Use node for reference setup.');
+        } else if ((options.mode === 'docker') !== (options.environmentProfile === 'docker-local')) {
+            errors.push('Select matching runtime mode and environment profile.');
+        } else if (options.mode === 'docker' && !this.hasDockerProject(options)) {
+            errors.push('Docker Local is unavailable. Use node for reference setup or select a prepared container project.');
         }
         options.apps.forEach(app => {
             if (!VALID_APPS.has(app)) {
@@ -778,11 +789,18 @@ const installer = {
         if (options.releaseChannel === 'explicit' && !options.release) {
             errors.push('Explicit release channel requires --release=<branch-or-tag>.');
         }
-        if (options.fromStep && !['download', 'rebrand', 'workspace-manifest', 'vendor-boundary', 'install-framework', 'configure', 'install', 'preflight', 'topology-preflight', 'start', 'initialize', 'acceptance'].includes(options.fromStep)) {
+        if (options.fromStep && !['download', 'rebrand', 'workspace-manifest', 'vendor-boundary', 'install-framework', 'install', 'configure', 'preflight', 'topology-preflight', 'start', 'initialize', 'acceptance'].includes(options.fromStep)) {
             errors.push('Unknown --from-step `' + options.fromStep + '`. Use a setup evidence step code.');
         }
         if (MUTATING_ACTIONS.has(options.action) && !options.yes) {
             errors.push('Action `' + options.action + '` requires --yes so the installer cannot mutate the machine by accident.');
+        }
+        const runsAcceptance = options.action === 'acceptance' ||
+            (options.action === 'execute' && options.executionLevel === 'acceptance');
+        const runsDemo = options.environmentProfile === 'local-demo' && options.accelerator !== 'common' &&
+            (options.action === 'initialize' || (options.action === 'execute' && ['initialize', 'acceptance'].includes(options.executionLevel)));
+        if ((runsDemo || (runsAcceptance && options.mode === 'node')) && !options.approvePublications) {
+            errors.push('Guided initialization and Local acceptance require separate --approve-publications consent.');
         }
         if (options.action === 'doctor' && options.fix && !options.yes) {
             errors.push('doctor --fix requires --yes because it may refresh local installer metadata.');
@@ -897,8 +915,14 @@ const installer = {
             { service: 'platform', dependsOn: [], reason: 'Owns common runtime APIs, module registry, and secured router metadata.' },
             { service: 'wcmsStaged', dependsOn: ['platform', 'mongodb', 'redis'], reason: 'Imports and validates staged WCMS/content data.' },
             { service: 'wcmsOnline', dependsOn: ['platform', 'mongodb', 'redis'], reason: 'Serves active online WCMS/content projections.' },
-            { service: 'process', dependsOn: ['platform', 'mongodb', 'redis'], reason: 'Runs workflows, triggers, tasks, and cron handoff.' },
-            { service: 'engagement', dependsOn: ['platform'], reason: 'Provides communication and engagement runtime APIs when enabled.' },
+            { service: 'process', dependsOn: ['platform', 'mongodb', 'redis'],
+                reason: 'Runs workflows, triggers, tasks, and cron handoff.' + (options.mode === 'node' ? ' Hosts engagementApi.' : '') },
+            ...(options.mode === 'docker' ? [
+                { service: 'engagement', dependsOn: ['platform'], reason: 'Provides engagement APIs when enabled in the prepared project.' }
+            ] : [
+                { service: 'waste', dependsOn: ['platform', 'mongodb', 'redis'], reason: 'Serves Waste and Location APIs.' },
+                { service: 'commerceStaged', dependsOn: ['platform', 'mongodb', 'redis'], reason: 'Stages Commerce data for publication.' }
+            ]),
             { service: 'commerce', dependsOn: ['platform', 'mongodb', 'redis'], reason: 'Serves selected commerce accelerator APIs.' }
         ];
         if (options.apps.includes('axis')) {
@@ -1078,6 +1102,8 @@ const installer = {
     publishingReadiness: function (options) {
         const schema = this.schemaOwnershipReadiness(options);
         const idempotency = this.idempotencyReadiness(options);
+        const acceptance = options.mode === 'docker' ? { command: 'npm run docker-local:acceptance' } :
+            this.localAcceptanceCommand(options);
         return {
             status: schema.status === 'passed' && idempotency.status === 'passed' ? 'passed' : 'warning',
             checks: [
@@ -1091,7 +1117,8 @@ const installer = {
             ],
             schemaOwnership: schema,
             idempotency,
-            command: options.mode === 'docker' ? 'npm run docker-local:acceptance' : 'npm run acceptance:local'
+            command: acceptance.command,
+            ...(acceptance.requires ? { requires: acceptance.requires } : {})
         };
     },
 
@@ -1190,29 +1217,69 @@ const installer = {
             });
     },
 
-    nodeCommands: function (options) {
+    // A first-machine reference checkout has no Docker environment. Retain explicit prepared projects only.
+    hasDockerProject: function (options) {
+        if (!options.application?.projectPath || !options.application.dockerLocalEnvironmentName) return false;
         const project = options.application.projectPath;
-        const runsAcceptance = options.executionLevel === 'acceptance' || options.acceptance;
-        const demo = options.environmentProfile === 'local-demo';
-        const commands = [
-            { stage: 'configure', cwd: project, command: 'npm run configure:framework',
-                env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } },
-            { stage: 'install', cwd: path.join(options.workspace, 'nodics.ai'), command: 'npm ci or npm install' },
+        const manifest = path.join(project, 'package.json');
+        if (!fs.existsSync(manifest) || !fs.existsSync(path.join(project, 'envs', options.application.dockerLocalEnvironmentName, 'package.json'))) return false;
+        const scripts = this.readJsonFile(manifest).scripts || {};
+        return this.dockerCommands(options).filter(item => item.command.startsWith('npm run docker-local:'))
+            .every(item => scripts[item.command.slice('npm run '.length)]);
+    },
+
+    dependencyCommands: function (options) {
+        const project = options.application.projectPath;
+        return [
+            { stage: 'install-framework', cwd: path.join(options.workspace, 'nodics.ai'), command: 'npm ci or npm install' },
             { stage: 'install', cwd: project, command: 'npm ci or npm install' },
             { stage: 'install', cwd: options.application.axisPath, command: 'npm ci or npm install', when: options.apps.includes('axis') },
             { stage: 'install', cwd: options.application.companySitePath, command: 'npm ci or npm install', when: options.companySite },
             { stage: 'install', cwd: options.application.commerceSitePath, command: 'npm ci or npm install', when: options.commerceSite },
+            { stage: 'configure', cwd: project, command: 'npm run configure:framework',
+                env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } }
+        ];
+    },
+
+    // Never infer publication approval from --yes, a profile, or retained setup evidence.
+    acceptanceCommand: function (options, script, publication, env) {
+        const args = ['--', '--execute'];
+        if (publication && options.approvePublications === true) args.push('--approve-publications');
+        return { script, args, command: ['npm', 'run', script, ...args].join(' '),
+            ...(publication && options.approvePublications !== true ? { requires: '--approve-publications' } : {}),
+            ...(env ? { env } : {}) };
+    },
+
+    selectsInitialization: function (options) {
+        return options.executionLevel === 'initialize' || options.accelerator !== 'common' ||
+            options.initialize || options.sampleData || options.freshData;
+    },
+
+    guidedCommands: function (options) {
+        const commands = [];
+        if (options.environmentProfile !== 'local-demo' || !this.selectsInitialization(options)) return commands;
+        if (options.companySite) commands.push(this.acceptanceCommand(options, 'acceptance:nexus-cms-media-seed', false,
+            { NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false' }));
+        if (options.accelerator !== 'common') {
+            commands.push(this.acceptanceCommand(options, 'acceptance:agora-cms-media-seed', false));
+            commands.push(this.acceptanceCommand(options, 'acceptance:guided-initialization', true));
+        }
+        return commands;
+    },
+
+    localAcceptanceCommand: function (options) {
+        return this.acceptanceCommand(options, 'acceptance:local', true, { NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile });
+    },
+
+    nodeCommands: function (options) {
+        const project = options.application.projectPath;
+        const runsAcceptance = options.executionLevel === 'acceptance' || options.acceptance;
+        const commands = [
+            ...this.dependencyCommands(options),
             { stage: 'preflight', cwd: project, command: 'npm run topology:preflight' },
-            { stage: 'start', cwd: project, command: 'npm run topology:start:all', when: options.apps.length > 0 || options.companySite || options.commerceSite },
-            { stage: 'start', cwd: project, command: 'npm run topology:start', when: options.apps.length === 0 && !options.companySite && !options.commerceSite },
-            { stage: 'initialize', cwd: project, command: 'npm run acceptance:nexus-cms-media-seed', when: demo && options.companySite,
-                env: { NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false' } },
-            { stage: 'initialize', cwd: project, command: 'npm run acceptance:agora-cms-media-seed', when: demo && options.accelerator !== 'common' },
-            { stage: 'initialize', cwd: project, command: 'npm run acceptance:guided-initialization', when: demo && options.accelerator !== 'common' },
-            { stage: 'acceptance', cwd: project, command: 'npm run acceptance:local', when: runsAcceptance,
-                env: {
-                    NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile
-                } }
+            { stage: 'start', cwd: project, command: 'npm run topology:start' },
+            ...this.guidedCommands(options).map(command => ({ stage: 'initialize', cwd: project, ...command })),
+            { stage: 'acceptance', cwd: project, ...this.localAcceptanceCommand(options), when: runsAcceptance }
         ];
         return this.normalizeCommands(commands);
     },
@@ -1220,17 +1287,11 @@ const installer = {
     dockerCommands: function (options) {
         const project = options.application.projectPath;
         const commands = [
-            { stage: 'configure', cwd: project, command: 'npm run configure:framework',
-                env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } },
-            { stage: 'install', cwd: path.join(options.workspace, 'nodics.ai'), command: 'npm ci or npm install' },
-            { stage: 'install', cwd: project, command: 'npm ci or npm install' },
-            { stage: 'install', cwd: options.application.axisPath, command: 'npm ci or npm install', when: options.apps.includes('axis') },
-            { stage: 'install', cwd: options.application.companySitePath, command: 'npm ci or npm install', when: options.companySite },
-            { stage: 'install', cwd: options.application.commerceSitePath, command: 'npm ci or npm install', when: options.commerceSite },
+            ...this.dependencyCommands(options),
             { stage: 'preflight', cwd: project, command: 'npm run docker-local:preflight' },
             { stage: 'start', cwd: project, command: 'npm run docker-local:build' },
             { stage: 'start', cwd: project, command: 'npm run docker-local:start' },
-            { stage: 'acceptance', cwd: project, command: 'npm run docker-local:acceptance', when: options.acceptance }
+            { stage: 'acceptance', cwd: project, command: 'npm run docker-local:acceptance', when: options.acceptance || options.executionLevel === 'acceptance' }
         ];
         return this.normalizeCommands(commands);
     },
@@ -1257,7 +1318,8 @@ const installer = {
             wcmsStaged: 'http://localhost:4312',
             wcmsOnline: 'http://localhost:4314',
             process: 'http://localhost:4330',
-            engagement: 'http://localhost:4340',
+            waste: 'http://localhost:4370',
+            commerceStaged: 'http://localhost:4352',
             commerce: 'http://localhost:4350'
         };
     },
@@ -1472,6 +1534,8 @@ const installer = {
         const repositories = this.selectedRepositories(options);
         const acceptanceProfile = this.acceptanceProfile(options);
         const environmentProfile = this.environmentProfile(options);
+        const expectedUrls = this.expectedUrls(options);
+        const frontends = ['axis', 'companySite', 'commerceSite'].filter(key => expectedUrls[key]);
         return {
             contractVersion: 1,
             operation: options.action === 'execute' ? 'local-setup-execution' : 'local-setup-plan',
@@ -1556,11 +1620,9 @@ const installer = {
             publishingReadiness: this.publishingReadiness(options),
             mediaAssetReadiness: this.mediaAssetReadiness(options),
             beginnerNextSteps: [
-                'Open Axis at ' + (this.expectedUrls(options).axis || 'disabled') + '.',
-                'Open the company site at ' + (this.expectedUrls(options).companySite || 'disabled') + '.',
-                ...(options.commerceSite ? [options.mode === 'node'
-                    ? 'Run npm run dev in ' + options.application.commerceSitePath + ' to start the commerce site at ' + this.expectedUrls(options).commerceSite + '.'
-                    : 'Open the commerce site at ' + this.expectedUrls(options).commerceSite + '.'] : []),
+                ...frontends.map(key => options.mode === 'node'
+                    ? 'Run npm run dev in ' + options.application[key + 'Path'] + ' and open the URL printed by Vite.'
+                    : 'Open ' + expectedUrls[key] + '.'),
                 'Keep custom work inside the named customer project, modules, environments, and sites.',
                 'Do not change nodics.ai or nodics.axis directly; report required framework or BackOffice changes upstream.'
             ],
@@ -1587,10 +1649,10 @@ const installer = {
                 'Resolve and protect the selected workspace.',
                 'Download or reuse required Nodics repositories.',
                 'Create only the selected first local environment for this application.',
-                'Configure application project framework links.',
                 'Install dependencies in framework, project, and selected frontend apps.',
+                'Validate the application project with its installed CLI and selected framework.',
                 'Run local preflight before starting services.',
-                'Start the selected backend and frontend topology when requested by execution level.',
+                'Start the selected backend topology when requested. Launch frontends independently.',
                 'Run guided initialization when sample or accelerator data is selected.',
                 'Write .nodics-workspace.json so support, upgrades, and AI tools can identify generated roots.',
                 'Create generated-root backups before destructive workspace cleanup or rollback.',
@@ -1599,14 +1661,14 @@ const installer = {
             commands: options.mode === 'docker' ? this.dockerCommands(options) : this.nodeCommands(options),
             safetyRules: [
                 'Plan and preflight actions do not clone, install, start, reset, or write project repositories.',
-                'Execute requires --yes.',
+                'Execute requires --yes. Guided publication and Local acceptance also require --approve-publications.',
                 'Dirty existing repositories are refused instead of overwritten.',
                 'Customer and partner customizations must stay out of nodics.ai and nodics.axis.',
                 'Secrets are sanitized from command output before evidence is written.',
                 'Production certification is not claimed from local setup evidence.'
             ],
             evidencePath: path.join(options.workspace, '.nodics-installer', 'setup-evidence.json'),
-            expectedUrls: this.expectedUrls(options)
+            expectedUrls
         };
     },
 
@@ -1650,7 +1712,7 @@ const installer = {
         plan.setupSteps.forEach((step, index) => lines.push(String(index + 1) + '. ' + step));
         lines.push('', 'Planned commands:');
         plan.commands.forEach(command => {
-            const suffix = command.when ? ' (' + command.when + ')' : '';
+            const suffix = command.requires ? ' (requires ' + command.requires + ')' : '';
             lines.push('- ' + command.stage + ' [' + command.cwd + '] ' + command.command + suffix);
         });
         lines.push('', 'Expected URLs:');
@@ -2287,7 +2349,7 @@ const installer = {
         }
         if (options.fromStep) {
             const order = [
-                'download', 'rebrand', 'workspace-manifest', 'vendor-boundary', 'install-framework', 'configure', 'install',
+                'download', 'rebrand', 'workspace-manifest', 'vendor-boundary', 'install-framework', 'install', 'configure',
                 'preflight', 'topology-preflight', 'start', 'initialize', 'acceptance'
             ];
             const startIndex = order.indexOf(options.fromStep);
@@ -2935,7 +2997,12 @@ const installer = {
     },
 
     configureApplicationProject: function (plan, options) {
-        // Bootstrap location is process input, not a second backend configuration catalogue.
+        const cli = path.join(options.application.projectPath, 'node_modules', '.bin', process.platform === 'win32' ? 'nodics.cmd' : 'nodics');
+        try {
+            fs.accessSync(cli, fs.constants.X_OK);
+        } catch {
+            throw new Error('Project-local Nodics CLI unavailable. Install project dependencies before validation.');
+        }
         return this.runProjectCommand(options, 'configure:framework', [], false, {
             NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai')
         });
@@ -3012,8 +3079,7 @@ const installer = {
     },
 
     startTopology: async function (options) {
-        const script = options.mode === 'docker' ? 'docker-local:start' :
-            (options.apps.length > 0 || options.companySite || options.commerceSite ? 'topology:start:all' : 'topology:start');
+        const script = options.mode === 'docker' ? 'docker-local:start' : 'topology:start';
         const launch = this.spawnDetachedCommand('npm', ['run', script], { cwd: options.application.projectPath });
         const ready = await this.waitForTopologyReady(options, 120000);
         return {
@@ -3043,35 +3109,26 @@ const installer = {
             this.runProjectCommand(options, 'topology:preflight', [], false);
     },
 
+    runAcceptanceCommands: function (options, commands) {
+        if (!options.yes) throw new Error('Execution requires --yes.');
+        if (commands.some(item => item.requires)) throw new Error('Publication requires --approve-publications.');
+        return commands.map(item => this.runProjectCommand(options, item.script, item.args, false, item.env));
+    },
+
     runGuidedInitialization: function (options) {
-        const commands = [];
-        if (options.environmentProfile !== 'local-demo') {
-            return { status: 'skipped', operation: 'guided-initialization', commands,
+        const planned = this.guidedCommands(options);
+        if (!planned.length) {
+            return { status: 'skipped', operation: 'guided-initialization', commands: [],
                 reason: 'Select and import owner releases in Axis Guided setup.', finishedAt: new Date().toISOString() };
         }
-        if (options.companySite) {
-            commands.push(this.runProjectCommand(options, 'acceptance:nexus-cms-media-seed', [], false, {
-                NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false'
-            }));
-        }
-        if (options.accelerator !== 'common') {
-            commands.push(this.runProjectCommand(options, 'acceptance:agora-cms-media-seed', [], false));
-            commands.push(this.runProjectCommand(options, 'acceptance:guided-initialization', [], false));
-        }
-        return {
-            status: 'passed',
-            operation: 'guided-initialization',
-            commands,
-            finishedAt: new Date().toISOString()
-        };
+        return { status: 'passed', operation: 'guided-initialization',
+            commands: this.runAcceptanceCommands(options, planned), finishedAt: new Date().toISOString() };
     },
 
     runAcceptanceChecks: function (options) {
         return options.mode === 'docker' ?
             this.runProjectCommand(options, 'docker-local:acceptance', [], false) :
-            this.runProjectCommand(options, 'acceptance:local', [], false, {
-                NODICS_ACCEPTANCE_PROFILE: options.acceptanceProfile
-            });
+            this.runAcceptanceCommands(options, [this.localAcceptanceCommand(options)])[0];
     },
 
     collectFiles: function (rootPath, matcher, maxFiles) {
@@ -3616,28 +3673,17 @@ const installer = {
             name: options.moduleName,
             index: this.nextCustomerModuleIndex(options),
             description: this.toDisplayTitle(options.moduleName, options.moduleName) + ' customer capability module.',
-            homepage: 'http://www.nodics.com/',
-            keywords: [
-                options.moduleName
-            ],
-            author: 'Nodics',
             main: 'nodics.js',
             version: '0.0.0',
             private: true,
             license: 'SEE LICENSE IN LICENSE',
-            repository: {
-                type: 'git',
-                url: 'https://github.com/Nodics/' + options.application.projectName + '.git'
-            },
-            dependencies: {},
             nodics: {
-                kind: options.modulePreset,
-                owner: options.application.projectName,
+                kind: options.modulePreset === 'data-pack' ? 'content-pack' : 'capability',
                 runtimeModule: true,
-                loadableByNodicsModuleLoader: true,
                 owns: Array.from(preset.owns),
-                runtime: { ...preset.runtime },
-                presetSummary: preset.summary,
+                ...(Object.values(preset.runtime).some(Boolean) ? {
+                    runtime: Object.fromEntries(Object.entries(preset.runtime).filter(([, enabled]) => enabled))
+                } : {}),
                 displayName: this.toDisplayTitle(options.moduleName, options.moduleName)
             }
         });
@@ -4042,7 +4088,7 @@ const installer = {
     renderPublishingCheck: function (result) {
         return [
             'Nodics publishing readiness ' + (result.ok ? 'passed' : 'needs review'),
-            'Command: ' + result.command,
+            'Command: ' + result.command + (result.readiness.requires ? ' (requires ' + result.readiness.requires + ')' : ''),
             'Missing runtimes: ' + (result.missingRuntimes.length ? result.missingRuntimes.join(', ') : 'none'),
             'Data: ' + result.data.status,
             'Media: ' + result.media.status,
@@ -4796,8 +4842,8 @@ const installer = {
             };
         }
         runStage('install-framework', 'Install framework dependencies', () => this.installFrameworkDependencies(plan, options));
-        runStage('configure', 'Configure application framework link', () => this.configureApplicationProject(plan, options));
         runStage('install', 'Install dependencies', () => this.installDependencies(plan, options));
+        runStage('configure', 'Validate application project', () => this.configureApplicationProject(plan, options));
         if (options.executionLevel === 'install') {
             evidence.finishedAt = new Date().toISOString();
             this.writeEvidence(plan.evidencePath, evidence);
@@ -4857,7 +4903,7 @@ const installer = {
                 summary: this.successSummary(plan, options, 'local-setup-execution')
             };
         }
-        if (options.accelerator !== 'common' || options.initialize || options.sampleData || options.freshData) {
+        if (this.selectsInitialization(options)) {
             runStage('initialize', 'Run guided initialization', () => this.runGuidedInitialization(options));
         }
         if (options.executionLevel === 'initialize') {

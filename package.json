@@ -50,18 +50,12 @@
     "kind": "tooling",
     "displayName": "Nodics Installer",
     "runtimeModule": false,
-    "loadableByNodicsModuleLoader": false,
     "owns": [
       "first-machine-bootstrap",
       "setup-plan",
       "installer-evidence",
       "documentation",
       "llm"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
+    ]
   }
 }
