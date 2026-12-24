@@ -27,7 +27,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 const VERSION = '0.7.2';
-const REBRAND_STAGE_VERSION = VERSION + ':project-runtime-identity-v6';
+const REBRAND_STAGE_VERSION = VERSION + ':project-runtime-identity-v7';
 const START_STAGE_VERSION = VERSION + ':detached-topology-start-v1';
 const VENDOR_BOUNDARY_STAGE_VERSION = VERSION + ':vendor-boundary-v1';
 const VALID_JOURNEYS = new Set(['reference', 'project']);
@@ -1085,17 +1085,22 @@ const installer = {
                 fix: 'Project package.json is required before idempotency checks.'
             };
         }
-        const packageJson = this.readJsonFile(packagePath);
-        const scripts = packageJson.scripts || {};
-        const expected = options.environmentProfile === 'local-demo' && options.accelerator !== 'common'
-            ? ['acceptance:guided-initialization'] : [];
-        if (options.executionLevel === 'acceptance' || options.acceptance) expected.push('acceptance:local');
-        const missing = expected.filter(script => !scripts[script]);
+        const expected = new Set(this.guidedCommands(options).map(step => step.script));
+        if (options.executionLevel === 'acceptance' || options.acceptance) expected.add('acceptance:local');
+        let available = [];
+        if (expected.size && fs.existsSync(this.projectBridge(options))) {
+            const result = this.runProjectCommand(options, 'project:validate', ['--list-commands'], true);
+            if (result.status === 'passed') {
+                const report = this.parseJsonFromCommandOutput(result.stdout);
+                if (report?.state === 'PASSED' && Array.isArray(report.commands)) available = report.commands;
+            }
+        }
+        const missing = [...expected].filter(command => !available.includes(command));
         return {
             status: missing.length ? 'warning' : 'passed',
-            missingScripts: missing,
-            checkedScripts: expected,
-            fix: missing.length ? 'Expose repeatable initialization and local acceptance scripts in package.json.' : undefined
+            missingCommands: missing,
+            checkedCommands: [...expected],
+            fix: missing.length ? 'Check the installed Framework commands with nodics project:validate --list-commands.' : undefined
         };
     },
 
@@ -1236,16 +1241,16 @@ const installer = {
             { stage: 'install', cwd: options.application.axisPath, command: 'npm ci or npm install', when: options.apps.includes('axis') },
             { stage: 'install', cwd: options.application.companySitePath, command: 'npm ci or npm install', when: options.companySite },
             { stage: 'install', cwd: options.application.commerceSitePath, command: 'npm ci or npm install', when: options.commerceSite },
-            { stage: 'configure', cwd: project, command: 'npm run configure:framework',
+            { stage: 'configure', cwd: project, command: 'nodics project:validate',
                 env: { NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') } }
         ];
     },
 
     // Never infer publication approval from --yes, a profile, or retained setup evidence.
-    acceptanceCommand: function (options, script, publication, env) {
-        const args = ['--', '--execute'];
+    acceptanceCommand: function (options, script, publication, env, selection = []) {
+        const args = [...selection, '--execute'];
         if (publication && options.approvePublications === true) args.push('--approve-publications');
-        return { script, args, command: ['npm', 'run', script, ...args].join(' '),
+        return { script, args, command: ['nodics', 'project:run', script, ...args].join(' '),
             ...(publication && options.approvePublications !== true ? { requires: '--approve-publications' } : {}),
             ...(env ? { env } : {}) };
     },
@@ -1258,10 +1263,10 @@ const installer = {
     guidedCommands: function (options) {
         const commands = [];
         if (options.environmentProfile !== 'local-demo' || !this.selectsInitialization(options)) return commands;
-        if (options.companySite) commands.push(this.acceptanceCommand(options, 'acceptance:nexus-cms-media-seed', false,
-            { NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false' }));
+        if (options.companySite) commands.push(this.acceptanceCommand(options, 'acceptance:media-seed', false,
+            { NODICS_NEXUS_MEDIA_IMPORT_ONLINE: 'false' }, ['--scope=website']));
         if (options.accelerator !== 'common') {
-            commands.push(this.acceptanceCommand(options, 'acceptance:agora-cms-media-seed', false));
+            commands.push(this.acceptanceCommand(options, 'acceptance:media-seed', false, undefined, ['--scope=commerce']));
             commands.push(this.acceptanceCommand(options, 'acceptance:guided-initialization', true));
         }
         return commands;
@@ -1276,8 +1281,8 @@ const installer = {
         const runsAcceptance = options.executionLevel === 'acceptance' || options.acceptance;
         const commands = [
             ...this.dependencyCommands(options),
-            { stage: 'preflight', cwd: project, command: 'npm run topology:preflight' },
-            { stage: 'start', cwd: project, command: 'npm run topology:start' },
+            { stage: 'preflight', cwd: project, command: 'nodics project:run topology:preflight' },
+            { stage: 'start', cwd: project, command: 'nodics project:run topology:start' },
             ...this.guidedCommands(options).map(command => ({ stage: 'initialize', cwd: project, ...command })),
             { stage: 'acceptance', cwd: project, ...this.localAcceptanceCommand(options), when: runsAcceptance }
         ];
@@ -2658,7 +2663,7 @@ const installer = {
 
     collectRebrandableFiles: function (rootPath) {
         const ignoredDirectories = new Set([
-            '.git', 'node_modules', '.nodics', 'generated', 'temp', 'data', 'assets', 'test', 'tests',
+            '.git', 'node_modules', '.nodics', 'generated', 'temp', 'runtimeData', 'data', 'assets', 'test', 'tests',
             'expectedOnlineProjections'
         ]);
         const rebrandableExtensions = new Set([
@@ -2927,6 +2932,30 @@ const installer = {
         return [];
     },
 
+    /** Replace reference-only test selections on first generation. Existing customer suites stay intact. */
+    selectCustomerChecks: function (root, options) {
+        const file = path.join(root, 'test', 'suites.json');
+        const manifest = path.join(root, 'package.json');
+        if (!fs.existsSync(file) || !fs.existsSync(manifest)) return [];
+        const project = this.readJsonFile(manifest);
+        if (project.name !== 'nodics.kickoff' || project.name === options.application.projectName) return [];
+        const suites = this.readJsonFile(file);
+        const native = suites['native-local'];
+        if (!Array.isArray(native) || !native.some(step => step.environment === 'kickoffLocal')) return [];
+        const environment = options.application.localEnvironmentName;
+        const checks = native.filter(step => step.tool).map(step =>
+            step.environment === 'kickoffLocal' ? { ...step, environment } : step);
+        if (!checks.some(step => step.tool === 'project:validate')) throw new Error('Missing starter validation');
+        // Retain customer suites and the original reference assertions. Only the default selection changes.
+        suites['native-local'] = checks;
+        suites.full = [{ suite: 'native-local' }];
+        if (project.scripts?.['test:waste-http'] === 'node test/wasteHttpRuntimeSmoke.test.mjs')
+            delete project.scripts['test:waste-http'];
+        this.writeJsonFile(file, suites);
+        this.writeJsonFile(manifest, project);
+        return [file, manifest];
+    },
+
     rebrandGeneratedApplications: function (plan, options) {
         const changed = [];
         const projectIdentity = {
@@ -2944,6 +2973,7 @@ const installer = {
             companySiteName: options.application.companySiteName,
             commerceSiteName: options.application.commerceSiteName
         };
+        changed.push(...this.selectCustomerChecks(options.application.projectPath, options));
         changed.push(...this.updatePackageName(options.application.projectPath, options.application.projectName, options.application.name));
         changed.push(this.writeInstallerIdentity(options.application.projectPath, projectIdentity));
         changed.push(this.writeInstallerLock(options.application.projectPath, plan, options));
@@ -3003,7 +3033,14 @@ const installer = {
         } catch {
             throw new Error('Project-local Nodics CLI unavailable. Install project dependencies before validation.');
         }
-        return this.runProjectCommand(options, 'configure:framework', [], false, {
+        // The named project now has its Framework dependencies. Let the manifest owner verify and bind its own records.
+        const root = options.application.projectPath;
+        const manifest = path.join(root, 'data', 'manifest.json');
+        if (options.application.projectName !== 'nodics.kickoff' && fs.existsSync(manifest) &&
+            this.readJsonFile(manifest).module === 'nodics.kickoff') {
+            this.runProjectCommand(options, 'project:data-manifests', ['--bind-documentation-from=nodics.kickoff']);
+        }
+        return this.runProjectCommand(options, 'project:validate', [], false, {
             NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai')
         });
     },
@@ -3034,12 +3071,24 @@ const installer = {
         return this.packageInstallCommand(path.join(options.workspace, 'nodics.ai'), options);
     },
 
+    /** Use the installed Framework entry point directly, including on Windows. */
+    projectBridge: function (options) {
+        return path.join(options.workspace, 'nodics.ai', 'nodics.foundation', 'modules', 'nTooling', 'bin', 'nodics-project.js');
+    },
+
+    /** Keep the optional container adapter separate from Native project commands. */
+    projectInvocation: function (options, script, args = [], env) {
+        const cwd = options.application.projectPath;
+        if (script.startsWith('docker-local:')) return ['npm', ['run', script, ...args], { cwd }];
+        const operation = ['project:validate', 'structure:generate', 'project:data-manifests'].includes(script) ? [script] : ['project:run', script];
+        return [process.execPath, [this.projectBridge(options), ...operation, ...args], {
+            cwd, env: { ...process.env, ...env, NODICS_FRAMEWORK_ROOT: path.join(options.workspace, 'nodics.ai') }
+        }];
+    },
+
     runProjectCommand: function (options, script, commandArgs, allowFailure, env) {
-        return this.runCommand('npm', ['run', script, ...(commandArgs || [])], {
-            cwd: options.application.projectPath,
-            allowFailure: Boolean(allowFailure),
-            env: env ? Object.assign({}, process.env, env) : undefined
-        });
+        const [command, args, context] = this.projectInvocation(options, script, commandArgs, env);
+        return this.runCommand(command, args, { ...context, allowFailure: Boolean(allowFailure) });
     },
 
     parseJsonFromCommandOutput: function (output) {
@@ -3080,7 +3129,7 @@ const installer = {
 
     startTopology: async function (options) {
         const script = options.mode === 'docker' ? 'docker-local:start' : 'topology:start';
-        const launch = this.spawnDetachedCommand('npm', ['run', script], { cwd: options.application.projectPath });
+        const launch = this.spawnDetachedCommand(...this.projectInvocation(options, script));
         const ready = await this.waitForTopologyReady(options, 120000);
         return {
             ...launch,
@@ -3548,22 +3597,6 @@ const installer = {
                 'Keep these notes scoped to this module; wider architecture documentation belongs in Nodics documentation.'
             ]));
         });
-        if (options.modulePreset === 'data-pack') {
-            const dataPath = path.join(modulePath, 'data');
-            fs.mkdirSync(path.join(dataPath, 'init'), { recursive: true });
-            this.writeJsonFile(path.join(dataPath, 'manifest.json'), {
-                module: options.moduleName,
-                owner: options.application.projectName,
-                packages: [],
-                note: 'Add customer-owned data packages here. Do not redefine framework seed contracts.'
-            });
-            changed.push(path.join(dataPath, 'manifest.json'));
-            changed.push(...this.writeExpansionReadmeIfMissing(path.join(dataPath, 'init', 'README.md'), [
-                '# Initial Data',
-                '',
-                'Place customer-owned initial data files for this module here.'
-            ]));
-        }
         if (preset.runtime.router) {
             const routerPath = path.join(modulePath, 'src', 'router');
             fs.mkdirSync(routerPath, { recursive: true });
@@ -3667,70 +3700,26 @@ const installer = {
             throw new Error('Module already exists: ' + modulePath);
         }
         const preset = MODULE_PRESET_DETAILS[options.modulePreset] || MODULE_PRESET_DETAILS.capability;
-        fs.mkdirSync(path.join(modulePath, 'config'), { recursive: true });
-        fs.mkdirSync(path.join(modulePath, 'src', 'service'), { recursive: true });
-        this.writeJsonFile(path.join(modulePath, 'package.json'), {
-            name: options.moduleName,
-            index: this.nextCustomerModuleIndex(options),
-            description: this.toDisplayTitle(options.moduleName, options.moduleName) + ' customer capability module.',
-            main: 'nodics.js',
-            version: '0.0.0',
-            private: true,
-            license: 'SEE LICENSE IN LICENSE',
-            nodics: {
-                kind: options.modulePreset === 'data-pack' ? 'content-pack' : 'capability',
-                runtimeModule: true,
-                owns: Array.from(preset.owns),
-                ...(Object.values(preset.runtime).some(Boolean) ? {
-                    runtime: Object.fromEntries(Object.entries(preset.runtime).filter(([, enabled]) => enabled))
-                } : {}),
-                displayName: this.toDisplayTitle(options.moduleName, options.moduleName)
-            }
-        });
-        fs.writeFileSync(path.join(modulePath, 'nodics.js'), [
-            "'use strict';",
-            '',
-            'module.exports = {',
-            '    init: function () {',
-            '        return Promise.resolve(true);',
-            '    },',
-            '    postInit: function () {',
-            '        return Promise.resolve(true);',
-            '    }',
-            '};',
-            ''
-        ].join('\n'));
-        fs.writeFileSync(path.join(modulePath, 'README.md'), [
-            '# ' + options.moduleName,
-            '',
-            'Customer module for ' + options.application.name + '.',
-            '',
-            'Preset: `' + options.modulePreset + '`.',
-            '',
-            preset.summary,
-            '',
-            'This module was added by `nodics.installer` after the first local setup.',
-            ''
-        ].join('\n'));
-        fs.writeFileSync(path.join(modulePath, 'AGENTS.md'), [
-            '# ' + options.moduleName + ' Agent Guide',
-            '',
-            'This is a customer-owned Nodics module inside `' + options.application.projectName + '`.',
-            'Read the project root `AGENTS.md` before changing this module.',
-            ''
-        ].join('\n'));
-        ['properties.js', 'prescripts.js', 'postscripts.js'].forEach(fileName => {
-            fs.writeFileSync(path.join(modulePath, 'config', fileName), "'use strict';\n\nmodule.exports = {};\n");
-        });
-        const changed = [
-            path.join(modulePath, 'package.json'),
-            path.join(modulePath, 'nodics.js'),
-            path.join(modulePath, 'README.md'),
-            path.join(modulePath, 'AGENTS.md'),
-            path.join(modulePath, 'config', 'properties.js'),
-            path.join(modulePath, 'config', 'prescripts.js'),
-            path.join(modulePath, 'config', 'postscripts.js')
-        ];
+        const modules = path.dirname(modulePath);
+        const root = options.application.projectPath;
+        if (path.dirname(modules) !== root || !/^[a-zA-Z][a-zA-Z0-9_.-]*$/.test(options.moduleName) ||
+            (fs.existsSync(modules) && fs.realpathSync(modules) !== path.join(fs.realpathSync(root), 'modules')))
+            throw new Error('Expected a module inside the selected customer project');
+        const args = ['--kind=capability', '--name=' + options.moduleName,
+            '--path=' + modulePath, '--index=' + this.nextCustomerModuleIndex(options),
+            '--description=' + preset.summary, '--owns=' + preset.owns.join(',')];
+        if (options.modulePreset === 'data-pack') args.push('--no-src', '--with-data');
+        this.runProjectCommand(options, 'structure:generate', args, false);
+        const packageFile = path.join(modulePath, 'package.json');
+        const metadata = this.readJsonFile(packageFile);
+        if (metadata.name !== options.moduleName || !metadata.nodics?.runtimeModule)
+            throw new Error('Framework did not produce the selected customer module');
+        if (options.modulePreset === 'data-pack') metadata.nodics.kind = 'content-pack';
+        const runtime = Object.entries(preset.runtime).filter(([, enabled]) => enabled);
+        if (runtime.length) metadata.nodics.runtime = Object.fromEntries(runtime);
+        this.writeJsonFile(packageFile, metadata);
+        const changed = fs.readdirSync(modulePath, { recursive: true }).map(name => path.join(modulePath, name))
+            .filter(file => fs.statSync(file).isFile());
         changed.push(...this.modulePresetScaffold(modulePath, options, preset));
         const relativeChanged = Array.from(new Set(changed)).map(filePath => path.relative(options.workspace, filePath));
         const evidencePath = this.writeExpansionEvidence(options, {
@@ -4843,7 +4832,7 @@ const installer = {
         }
         runStage('install-framework', 'Install framework dependencies', () => this.installFrameworkDependencies(plan, options));
         runStage('install', 'Install dependencies', () => this.installDependencies(plan, options));
-        runStage('configure', 'Validate application project', () => this.configureApplicationProject(plan, options));
+        runStage('configure', 'Validate application project', () => this.configureApplicationProject(plan, options), REBRAND_STAGE_VERSION);
         if (options.executionLevel === 'install') {
             evidence.finishedAt = new Date().toISOString();
             this.writeEvidence(plan.evidencePath, evidence);

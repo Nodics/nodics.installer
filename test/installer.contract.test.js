@@ -41,7 +41,7 @@ test('backend configuration delegates to framework tooling without writing envir
     fs.writeFileSync(path.join(bin, process.platform === 'win32' ? 'nodics.cmd' : 'nodics'), '', { mode: 0o755 });
     service.configureApplicationProject({}, options);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0][1], 'configure:framework');
+    assert.equal(calls[0][1], 'project:validate');
     assert.deepEqual(calls[0][4], { NODICS_FRAMEWORK_ROOT: path.join(workspace, 'nodics.ai') });
     assert.equal(installer.appendProjectEnvRoot, undefined);
 });
@@ -210,18 +210,18 @@ test('creates an executable beginner local setup plan', () => {
     assert(!JSON.stringify(plan).includes('nodics.kickoff'));
     assert(!JSON.stringify(plan).includes('nodics.agora'));
     assert(!JSON.stringify(plan).includes('nodics.nexus'));
-    assert(plan.commands.some(command => command.stage === 'preflight' && command.command === 'npm run topology:preflight'));
-    assert(plan.commands.some(command => command.stage === 'start' && command.command === 'npm run topology:start'));
+    assert(plan.commands.some(command => command.stage === 'preflight' && command.command === 'nodics project:run topology:preflight'));
+    assert(plan.commands.some(command => command.stage === 'start' && command.command === 'nodics project:run topology:start'));
     assert(!plan.commands.some(command => command.stage === 'initialize' && command.command.includes('acceptance:')));
     assert.deepEqual(installer.runGuidedInitialization(options).commands, []);
     const demo = installer.createSetupPlan({ ...options, environmentProfile: 'local-demo' });
     assert(demo.commands.some(command => command.stage === 'initialize' &&
-        command.command === 'npm run acceptance:nexus-cms-media-seed -- --execute' &&
+        command.command === 'nodics project:run acceptance:media-seed --scope=website --execute' &&
         command.env.NODICS_NEXUS_MEDIA_IMPORT_ONLINE === 'false'));
     assert(demo.commands.some(command => command.stage === 'initialize' &&
-        command.command === 'npm run acceptance:agora-cms-media-seed -- --execute'));
+        command.command === 'nodics project:run acceptance:media-seed --scope=commerce --execute'));
     assert(demo.commands.some(command => command.stage === 'initialize' &&
-        command.command === 'npm run acceptance:guided-initialization -- --execute'));
+        command.command === 'nodics project:run acceptance:guided-initialization --execute'));
     assert.equal(plan.expectedUrls.axis, 'http://localhost:3100');
     assert.equal(plan.expectedUrls.companySite, 'http://localhost:3200');
     assert.equal(plan.expectedUrls.commerceSite, 'http://localhost:3300');
@@ -537,10 +537,10 @@ test('execute writes resumable evidence with injected stages', async () => {
         rebrandGeneratedApplications: () => ['evidence-app.startio/.nodics-installer-identity.json'],
         writeWorkspaceManifest: () => ({ manifestPath: path.join(workspace, '.nodics-workspace.json') }),
         installFrameworkDependencies: () => ({ status: 'passed', command: 'npm ci' }),
-        configureApplicationProject: () => ({ status: 'passed', command: 'npm run configure:framework' }),
+        configureApplicationProject: () => ({ status: 'passed', command: 'nodics project:validate' }),
         installDependencies: () => [{ status: 'passed', command: 'npm ci' }],
         preflight: async () => ({ operation: 'local-setup-preflight', ok: true, checks: [{ code: 'node', status: 'passed' }] }),
-        runTopologyPreflight: () => ({ status: 'passed', command: 'npm run topology:preflight' })
+        runTopologyPreflight: () => ({ status: 'passed', command: 'nodics project:run topology:preflight' })
     };
     const plan = service.createSetupPlan(options);
     const result = await service.executeSetup(plan, options);
@@ -802,7 +802,7 @@ test('resumed evidence refreshes requested execution context', async () => {
         prepareRepositories: () => [{ repository: 'nodics.ai', action: 'reused' }],
         rebrandGeneratedApplications: () => ['resume-app.startio/.nodics-installer-identity.json'],
         installFrameworkDependencies: () => ({ status: 'passed', command: 'npm ci' }),
-        configureApplicationProject: () => ({ status: 'passed', command: 'npm run configure:framework' }),
+        configureApplicationProject: () => ({ status: 'passed', command: 'nodics project:validate' }),
         installDependencies: () => [{ status: 'passed', command: 'npm ci' }]
     };
     const downloadPlan = service.createSetupPlan(downloadOptions);
@@ -841,10 +841,10 @@ test('start execution rechecks live topology even when evidence has a prior star
         prepareRepositories: () => [{ repository: 'nodics.ai', action: 'reused' }],
         rebrandGeneratedApplications: () => ['resume-start.startio/.nodics-installer-identity.json'],
         installFrameworkDependencies: () => ({ status: 'passed', command: 'npm ci' }),
-        configureApplicationProject: () => ({ status: 'passed', command: 'npm run configure:framework' }),
+        configureApplicationProject: () => ({ status: 'passed', command: 'nodics project:validate' }),
         installDependencies: () => [{ status: 'passed', command: 'npm ci' }],
         preflight: async () => ({ operation: 'local-setup-preflight', ok: true, checks: [{ code: 'node', status: 'passed' }] }),
-        runTopologyPreflight: () => ({ status: 'passed', command: 'npm run topology:preflight' }),
+        runTopologyPreflight: () => ({ status: 'passed', command: 'nodics project:run topology:preflight' }),
         readTopologyStatus: () => ({
             status: {
                 supervisor: 'NOT_RUNNING',
@@ -923,10 +923,10 @@ test('acceptance level requires approval and runs the approved owner command onc
         rebrandGeneratedApplications: () => ['acceptance-level.startio/.nodics-installer-identity.json'],
         assertVendorRepositoriesUnmodified: () => ({ status: 'passed' }),
         installFrameworkDependencies: () => ({ status: 'passed', command: 'npm ci' }),
-        configureApplicationProject: () => ({ status: 'passed', command: 'npm run configure:framework' }),
+        configureApplicationProject: () => ({ status: 'passed', command: 'nodics project:validate' }),
         installDependencies: () => [{ status: 'passed', command: 'npm ci' }],
         preflight: async () => ({ operation: 'local-setup-preflight', ok: true, checks: [{ code: 'node', status: 'passed' }] }),
-        runTopologyPreflight: () => ({ status: 'passed', command: 'npm run topology:preflight' }),
+        runTopologyPreflight: () => ({ status: 'passed', command: 'nodics project:run topology:preflight' }),
         readTopologyStatus: () => ({
             status: {
                 supervisor: 'RUNNING',
@@ -936,13 +936,13 @@ test('acceptance level requires approval and runs the approved owner command onc
         runGuidedInitialization: () => ({ status: 'passed', operation: 'guided-initialization' }),
         runAcceptanceChecks: () => {
             acceptanceCalls += 1;
-            return { status: 'passed', command: 'npm run acceptance:local' };
+            return { status: 'passed', command: 'nodics project:run acceptance:local' };
         }
     };
 
     const plan = service.createSetupPlan(options);
     assert(plan.commands.some(command => command.stage === 'acceptance' &&
-        command.command === 'npm run acceptance:local -- --execute --approve-publications' &&
+        command.command === 'nodics project:run acceptance:local --execute --approve-publications' &&
         command.env.NODICS_ACCEPTANCE_PROFILE === options.acceptanceProfile &&
         command.env.NODICS_AXIS_ROOT === undefined));
     const result = await service.executeSetup(plan, options);
@@ -1111,9 +1111,9 @@ test('operational failures include beginner import diagnostics', () => {
     );
     fs.mkdirSync(path.dirname(artifactPath), { recursive: true });
     fs.writeFileSync(artifactPath, 'Media reference was not found\n');
-    const error = new Error('Command failed: npm run acceptance:guided-initialization');
+    const error = new Error('Command failed: nodics project:run acceptance:guided-initialization');
     error.commandResult = {
-        command: 'npm run acceptance:guided-initialization',
+        command: 'nodics project:run acceptance:guided-initialization',
         cwd: options.application.projectPath,
         exitCode: 1,
         stdout: 'Import completed with record-level errors',
@@ -1374,12 +1374,9 @@ test('workspace manifest diff data publishing health and vendor update actions a
         options.application.axisPath, path.join(workspace, 'nodics.ai')].forEach(root => {
         fs.mkdirSync(root, { recursive: true });
     });
-    installer.writeJsonFile(path.join(options.application.projectPath, 'package.json'), {
-        scripts: {
-            'acceptance:guided-initialization': 'node ./scripts/init.js',
-            'acceptance:local': 'node ./scripts/acceptance.js'
-        }
-    });
+    installer.writeJsonFile(path.join(options.application.projectPath, 'package.json'), {});
+    fs.mkdirSync(path.dirname(installer.projectBridge(options)), { recursive: true });
+    fs.writeFileSync(installer.projectBridge(options), '');
     installer.writeJsonFile(path.join(options.application.projectPath, 'data', 'manifest.json'), { packages: [] });
     installer.writeJsonFile(path.join(options.application.projectPath, 'modules', 'mediaPack', 'data', 'manifest.json'), { packages: [] });
     fs.writeFileSync(path.join(options.application.projectPath, 'data', 'media-reference.json'), '{}\n');
@@ -1404,6 +1401,9 @@ test('workspace manifest diff data publishing health and vendor update actions a
         }),
         runCommand: (command, args, commandOptions) => {
             calls.push([command, ...(args || [])].join(' '));
+            if (args.includes('--list-commands')) return { status: 'passed', stdout: JSON.stringify({
+                state: 'PASSED', commands: ['acceptance:media-seed', 'acceptance:guided-initialization', 'acceptance:local']
+            }) };
             if (command === 'curl') {
                 return { status: 'passed', stdout: '200', stderr: '' };
             }
@@ -1514,7 +1514,28 @@ test('add-module creates a module-shaped customer backend module', () => {
     fs.mkdirSync(options.application.projectPath, { recursive: true });
     installer.writeEvidence(plan.evidencePath, installer.createEvidence(plan, options));
 
-    const result = installer.addModule(plan, options);
+    // Installer is tested standalone. The real generator/receiver pair is covered with a Framework checkout.
+    const runner = Object.create(installer);
+    runner.runProjectCommand = (selected, operation, args) => {
+        assert.equal(operation, 'structure:generate');
+        const values = Object.fromEntries(args.map(arg => arg.slice(2).split('=')));
+        assert.equal(values.path, path.join(options.application.projectPath, 'modules', options.moduleName));
+        assert.equal(values.index, '3100.14');
+        assert.equal(values.description, 'General customer capability module.');
+        if (process.env.NODICS_FRAMEWORK_ROOT) {
+            runner.projectBridge = () => path.resolve(process.env.NODICS_FRAMEWORK_ROOT,
+                'nodics.foundation/modules/nTooling/bin/nodics-project.js');
+            const [bin, argv, context] = installer.projectInvocation.call(runner, selected, operation, args);
+            context.env.NODICS_FRAMEWORK_ROOT = process.env.NODICS_FRAMEWORK_ROOT;
+            return installer.runCommand(bin, argv, context);
+        }
+        fs.mkdirSync(path.join(values.path, 'config'), { recursive: true });
+        installer.writeJsonFile(path.join(values.path, 'package.json'), { name: values.name, index: values.index,
+            nodics: { kind: values.kind, displayName: 'Acme Loyalty', runtimeModule: true } });
+        for (const file of ['nodics.js', 'AGENTS.md', 'README.md', 'config/properties.js'])
+            fs.writeFileSync(path.join(values.path, file), values.description);
+    };
+    const result = runner.addModule(plan, options);
 
     assert.equal(result.operation, 'local-expansion-add-module');
     assert.equal(result.moduleName, 'acmeLoyalty');
@@ -1540,8 +1561,7 @@ test('add-module creates a module-shaped customer backend module', () => {
     assert.equal(packageJson.nodics.presetSummary, undefined);
     assert.equal(packageJson.dependencies, undefined);
     assert.match(fs.readFileSync(path.join(modulePath, 'README.md'), 'utf8'), /General customer capability module/);
-    assert.match(fs.readFileSync(path.join(modulePath, 'llm', 'contracts', 'README.md'), 'utf8'),
-        /wider architecture documentation belongs in Nodics documentation/);
+    assert(fs.readFileSync(path.join(modulePath, 'llm', 'contracts', 'README.md'), 'utf8').length > 0);
     assert(!fs.existsSync(path.join(options.application.projectPath, 'nodics.project.json')));
     const evidence = installer.readEvidence(result.evidencePath);
     assert.equal(evidence.entries[0].action, 'add-module');
@@ -1657,6 +1677,36 @@ test('release workflow validates installer package', () => {
 });
 
 
+test('Native readiness verifies installed commands and parses supervisor status without npm aliases', t => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'installer-commands-'));
+    t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+    const options = installer.parseOptions(['--workspace=' + workspace, '--environment-profile=local-demo',
+        '--accelerator=apparel', '--execution-level=acceptance']);
+    fs.mkdirSync(options.application.projectPath, { recursive: true });
+    installer.writeJsonFile(path.join(options.application.projectPath, 'package.json'), {
+        scripts: { 'acceptance:local': 'echo unrelated' }
+    });
+    const bridge = installer.projectBridge(options);
+    fs.mkdirSync(path.dirname(bridge), { recursive: true });
+    fs.writeFileSync(bridge, '');
+    const service = { ...installer, runCommand(command, args, context) {
+        assert.equal(command, process.execPath);
+        assert.equal(context.cwd, options.application.projectPath);
+        assert.equal(context.env.NODICS_FRAMEWORK_ROOT, path.join(workspace, 'nodics.ai'));
+        assert.equal(args[0], bridge);
+        if (args[1] === 'project:validate') {
+            assert.deepEqual(args.slice(2), ['--list-commands']);
+            return { status: 'passed', stdout: JSON.stringify({
+                state: 'PASSED', commands: ['acceptance:guided-initialization', 'acceptance:media-seed']
+            }) };
+        }
+        assert.deepEqual(args.slice(1), ['project:run', 'topology:status']);
+        return { status: 'passed', stdout: '[nodics-project] command: project:run\n{"supervisor":"RUNNING"}' };
+    } };
+    assert.deepEqual(service.idempotencyReadiness(options).missingCommands, ['acceptance:local']);
+    assert.equal(service.readTopologyStatus(options).status.supervisor, 'RUNNING');
+});
+
 test('installer plans and executes the same approved commands without implicit reset or approval', async () => {
     const base = ['--workspace=/tmp/no-install', '--environment-profile=local-demo', '--accelerator=apparel'];
     const review = installer.parseOptions([...base, '--execution-level=acceptance']);
@@ -1669,16 +1719,21 @@ test('installer plans and executes the same approved commands without implicit r
     const common = { ...review, accelerator: 'common' };
     assert.deepEqual(installer.guidedCommands(common), []);
     assert.deepEqual(installer.guidedCommands({ ...common, executionLevel: 'initialize' }).map(item => item.command),
-        ['npm run acceptance:nexus-cms-media-seed -- --execute']);
+        ['nodics project:run acceptance:media-seed --scope=website --execute']);
     for (const action of ['initialize', 'acceptance', 'execute']) {
         const options = installer.parseOptions([...base, '--action=' + action, '--execution-level=acceptance', '--yes']);
         assert.throws(() => installer.createSetupPlan(options), /--approve-publications/);
     }
     const calls = [];
+    const preview = (command, args) => {
+        assert.equal(command, process.execPath);
+        assert.equal(args[0], installer.projectBridge(review));
+        return ['nodics', ...args.slice(1)].join(' ');
+    };
     const service = { ...installer, runCommand(command, args, options) {
-        calls.push({ command: [command, ...args].join(' '), env: options.env });
+        calls.push({ command: preview(command, args), env: options.env });
         return { status: 'passed' };
-    }, spawnDetachedCommand(command, args) { calls.push({ command: [command, ...args].join(' ') }); },
+    }, spawnDetachedCommand(command, args) { calls.push({ command: preview(command, args) }); },
     waitForTopologyReady: async () => ({ status: 'ready' }) };
     assert.throws(() => service.runGuidedInitialization(review), /--yes/);
     assert.throws(() => service.runGuidedInitialization({ ...review, yes: true }), /--approve-publications/);
@@ -1688,14 +1743,76 @@ test('installer plans and executes the same approved commands without implicit r
     service.runGuidedInitialization(approved);
     service.runAcceptanceChecks(approved);
     assert.deepEqual(calls.map(call => call.command), [
-        'npm run topology:start',
-        'npm run acceptance:nexus-cms-media-seed -- --execute',
-        'npm run acceptance:agora-cms-media-seed -- --execute',
-        'npm run acceptance:guided-initialization -- --execute --approve-publications',
-        'npm run acceptance:local -- --execute --approve-publications'
+        'nodics project:run topology:start',
+        'nodics project:run acceptance:media-seed --scope=website --execute',
+        'nodics project:run acceptance:media-seed --scope=commerce --execute',
+        'nodics project:run acceptance:guided-initialization --execute --approve-publications',
+        'nodics project:run acceptance:local --execute --approve-publications'
     ]);
     assert.deepEqual(installer.createSetupPlan(approved).commands.filter(item => ['start','initialize','acceptance'].includes(item.stage))
         .map(item => item.command), calls.map(call => call.command));
     assert.equal(calls[1].env.NODICS_NEXUS_MEDIA_IMPORT_ONLINE, 'false');
     assert.equal(calls[4].env.NODICS_ACCEPTANCE_PROFILE, 'standard');
+});
+
+test('the generated project delegates documentation binding to the owner and leaves runtime files untouched', t => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-starter-docs-'));
+    t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+    const application = installer.createApplicationIdentity({ applicationName: 'Retail', workspace, accelerator: 'apparel' });
+    const root = application.projectPath;
+    const file = path.join(root, 'data', 'manifest.json');
+    const cli = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'nodics.cmd' : 'nodics');
+    fs.mkdirSync(path.dirname(cli), { recursive: true });
+    fs.writeFileSync(cli, '', { mode: 0o755 });
+    const saved = path.join(root, 'envs', 'retailLocal', 'platformServer', 'runtimeData', 'media', 'record.json');
+    const source = { module: 'nodics.kickoff' };
+    installer.writeJsonFile(file, source);
+    installer.writeJsonFile(saved, source);
+    installer.rebrandProjectFiles(root, { application });
+    assert.deepEqual(installer.readJsonFile(saved), source);
+    assert.deepEqual(installer.readJsonFile(file), source);
+    const calls = [];
+    const service = { ...installer, runProjectCommand: (_, command, args) => calls.push([command, ...args]) };
+    service.configureApplicationProject({}, { workspace, application });
+    assert.deepEqual(calls, [['project:data-manifests', '--bind-documentation-from=nodics.kickoff'], ['project:validate']]);
+    installer.writeJsonFile(file, { module: application.projectName });
+    service.configureApplicationProject({}, { workspace, application });
+    assert.deepEqual(calls.slice(2), [['project:validate']]);
+});
+
+test('starter checks follow the new environment without rebranding evidence or existing partner suites', t => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-project-checks-'));
+    t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+    const application = installer.createApplicationIdentity({ applicationName: 'Retail', workspace, accelerator: 'apparel' });
+    const root = application.projectPath;
+    const suiteFile = path.join(root, 'test', 'suites.json');
+    const packageFile = path.join(root, 'package.json');
+    const fixture = path.join(root, 'test', 'fixtures', 'approval.json');
+    const reference = [{ suite: 'native-files' }, { suite: 'prepare' }];
+    const checks = [
+        { tool: 'project:validate', environment: 'kickoffLocal' },
+        { tool: 'quality:ownership' },
+        { tool: 'docs:check', environment: 'kickoffLocal' }
+    ];
+    installer.writeJsonFile(suiteFile, { 'native-local': [...checks, ...reference], full: reference, retail: ['test/shop.test.js'] });
+    installer.writeJsonFile(packageFile, { name: 'nodics.kickoff', scripts: {
+        'test:waste-http': 'node test/wasteHttpRuntimeSmoke.test.mjs', 'retail:check': 'node test/shop.test.js'
+    } });
+    installer.writeJsonFile(fixture, { origin: 'kickoffLocal' });
+    const bytes = fs.readFileSync(fixture);
+    installer.selectCustomerChecks(root, { application });
+    const suites = installer.readJsonFile(suiteFile);
+    assert.deepStrictEqual(suites.full, [{ suite: 'native-local' }]);
+    assert.deepStrictEqual(suites['native-local'], [
+        { tool: 'project:validate', environment: 'retailLocal' },
+        { tool: 'quality:ownership' },
+        { tool: 'docs:check', environment: 'retailLocal' }
+    ]);
+    assert.deepStrictEqual(suites.retail, ['test/shop.test.js']);
+    assert.deepStrictEqual(installer.readJsonFile(packageFile).scripts, { 'retail:check': 'node test/shop.test.js' });
+    assert.deepStrictEqual(fs.readFileSync(fixture), bytes);
+    installer.writeJsonFile(packageFile, { name: application.projectName });
+    installer.writeJsonFile(suiteFile, { 'native-local': checks, full: [{ suite: 'retail' }] });
+    assert.deepStrictEqual(installer.selectCustomerChecks(root, { application }), []);
+    assert.deepStrictEqual(installer.readJsonFile(suiteFile).full, [{ suite: 'retail' }]);
 });

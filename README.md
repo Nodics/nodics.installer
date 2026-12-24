@@ -155,10 +155,12 @@ authority after repositories are available.
 
 ## Why This Exists
 
-`npm run setup:local` is useful only after a developer already has a Nodics
-project downloaded locally. A brand-new machine does not have `nodics.ai`,
-`nodics.axis`, or the customer's named application project yet, so there is no
-local package script to run.
+An existing project uses its installed Nodics bridge. From the project
+directory, use `npm exec -- nodics project:validate --list-commands` to
+inspect Framework commands. Native previews use `nodics project:run`.
+The installer invokes the checked-out bridge directly with the project as
+working directory. The website and Commerce Media steps resolve their
+own enabled Staged manifests. Publication requires separate authorization.
 
 `nodics.installer` runs one step earlier. Its job is to:
 
@@ -297,6 +299,23 @@ The framework repository remains `nodics.ai` and the BackOffice application
 remains `nodics.axis`. Only customer-owned template identity is renamed.
 
 ## Vendor-Owned Repository Boundary
+
+During configuration, Installer delegates the starter documentation to
+the Framework manifest command. It checks the original release and binds
+the local pack, Product, page metadata and Media ownership to the new package.
+Article content, source provenance, images, Sample releases and runtime files
+stay unchanged. Additional root releases require their own owner review.
+
+For a newly named project, the starter's default checks validate the selected
+environment, ownership and documentation. Add project-specific tests to
+`test/suites.json`. The reference backend retains its own server assertions
+and optional Waste probe. Existing customer projects retain their suite
+choices and evidence.
+
+`add-module` calls the selected Framework's `structure:generate` through the
+project bridge. Installer supplies the customer module coordinates, preset
+and backup. The Framework creates the lifecycle, configuration, documentation
+and requested data skeleton. Keep additions in the project's module directory.
 
 For partner and customer projects, treat `nodics.ai` and `nodics.axis` as
 vendor-owned repositories. They are downloaded so the local application can run,
